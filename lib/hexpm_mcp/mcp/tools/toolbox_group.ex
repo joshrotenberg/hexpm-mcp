@@ -5,6 +5,8 @@ defmodule HexpmMcp.MCP.Tools.ToolboxGroup do
 
   use Snodo.Tool.Simple, name: "toolbox_group", description: "List categories in a Toolbox group"
 
+  annotations(%{"readOnlyHint" => true, "openWorldHint" => true})
+
   alias HexpmMcp.Formatter
 
   argument("group", :string, required: true, description: "Group slug (e.g. \"web\", \"ai\")")

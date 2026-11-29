@@ -5,6 +5,8 @@ defmodule HexpmMcp.MCP.Tools.Release do
 
   use Snodo.Tool.Simple, name: "release", description: "Get detailed package release information"
 
+  annotations(%{"readOnlyHint" => true, "openWorldHint" => true})
+
   alias HexpmMcp.Formatter
 
   argument("name", :string, required: true, description: "Package name on hex.pm")

@@ -5,6 +5,8 @@ defmodule HexpmMcp.MCP.Tools.Readme do
 
   use Snodo.Tool.Simple, name: "readme", description: "Get package README content"
 
+  annotations(%{"readOnlyHint" => true, "openWorldHint" => true})
+
   argument("name", :string, required: true, description: "Package name on hex.pm")
   argument("version", :string, description: "Package version (defaults to latest)")
 

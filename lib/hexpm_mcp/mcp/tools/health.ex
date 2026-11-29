@@ -5,6 +5,8 @@ defmodule HexpmMcp.MCP.Tools.Health do
 
   use Snodo.Tool.Simple, name: "health", description: "Run a comprehensive package health check"
 
+  annotations(%{"readOnlyHint" => true, "openWorldHint" => true})
+
   alias HexpmMcp.Formatter
 
   argument("name", :string, required: true, description: "Package name on hex.pm")

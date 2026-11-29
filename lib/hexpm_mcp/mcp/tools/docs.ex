@@ -7,6 +7,8 @@ defmodule HexpmMcp.MCP.Tools.Docs do
     name: "docs",
     description: "Browse a package documentation module listing"
 
+  annotations(%{"readOnlyHint" => true, "openWorldHint" => true})
+
   alias HexpmMcp.Formatter
 
   argument("name", :string, required: true, description: "Package name on hex.pm")

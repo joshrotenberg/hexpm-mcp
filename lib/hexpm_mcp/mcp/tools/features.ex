@@ -7,6 +7,8 @@ defmodule HexpmMcp.MCP.Tools.Features do
     name: "features",
     description: "Get optional features for a package release"
 
+  annotations(%{"readOnlyHint" => true, "openWorldHint" => true})
+
   alias HexpmMcp.Formatter
 
   argument("name", :string, required: true, description: "Package name on hex.pm")

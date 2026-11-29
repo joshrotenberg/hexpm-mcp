@@ -7,6 +7,8 @@ defmodule HexpmMcp.MCP.Tools.Dependencies do
     name: "dependencies",
     description: "Get dependencies for a package version"
 
+  annotations(%{"readOnlyHint" => true, "openWorldHint" => true})
+
   alias HexpmMcp.Formatter
 
   argument("name", :string, required: true, description: "Package name on hex.pm")

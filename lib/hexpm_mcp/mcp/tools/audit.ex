@@ -8,6 +8,8 @@ defmodule HexpmMcp.MCP.Tools.Audit do
 
   use Snodo.Tool.Simple, name: "audit", description: "Audit package dependencies for risks"
 
+  annotations(%{"readOnlyHint" => true, "openWorldHint" => true})
+
   alias HexpmMcp.Formatter
 
   argument("name", :string, required: true, description: "Package name on hex.pm")

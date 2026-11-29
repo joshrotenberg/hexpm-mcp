@@ -60,6 +60,11 @@ defmodule HexpmMcp.MCP.ServerTest do
     assert Enum.map(tools, &Map.take(&1, ["name", "description", "inputSchema"])) == expected
   end
 
+  test "declares every tool read-only and open-world" do
+    assert {:ok, %{"result" => %{"tools" => tools}}} = dispatch("tools/list")
+    assert_read_only_annotations(tools)
+  end
+
   test "validates tool argument shape before invoking domain code" do
     assert {:ok, %{"result" => %{"isError" => true}}} =
              dispatch("tools/call", %{"name" => "search", "arguments" => %{}})
@@ -149,7 +154,7 @@ defmodule HexpmMcp.MCP.ServerTest do
       assert %{"result" => %{"tools" => tools} = listed} =
                post(port, legacy_request(2, "tools/list"), @version).body |> JSON.decode!()
 
-      assert length(tools) == length(@tool_names)
+      assert_read_only_annotations(tools)
       refute Map.has_key?(listed, "nextCursor")
       refute Map.has_key?(listed, "resultType")
 
@@ -164,6 +169,15 @@ defmodule HexpmMcp.MCP.ServerTest do
                post(port, review, @version).body |> JSON.decode!()
 
       assert message["content"]["text"] =~ "quality, security, and upgrade review"
+    end
+  end
+
+  defp assert_read_only_annotations(tools) do
+    assert length(tools) == length(@tool_names)
+
+    for tool <- tools do
+      assert tool["annotations"] == %{"readOnlyHint" => true, "openWorldHint" => true},
+             "#{tool["name"]} annotations: #{inspect(tool["annotations"])}"
     end
   end
 

@@ -5,6 +5,8 @@ defmodule HexpmMcp.MCP.Tools.Compare do
 
   use Snodo.Tool.Simple, name: "compare", description: "Compare 2-5 packages side by side"
 
+  annotations(%{"readOnlyHint" => true, "openWorldHint" => true})
+
   alias HexpmMcp.Formatter
 
   argument("packages", :string,
