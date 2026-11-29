@@ -5,6 +5,8 @@ defmodule HexpmMcp.MCP.Tools.Downloads do
 
   use Snodo.Tool.Simple, name: "downloads", description: "Get package download statistics"
 
+  annotations(%{"readOnlyHint" => true, "openWorldHint" => true})
+
   alias HexpmMcp.Formatter
 
   argument("name", :string, required: true, description: "Package name on hex.pm")

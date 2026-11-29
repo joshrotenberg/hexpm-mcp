@@ -5,6 +5,8 @@ defmodule HexpmMcp.MCP.Tools.ToolboxGroups do
 
   use Snodo.Tool.Simple, name: "toolbox_groups", description: "Browse the Elixir Toolbox taxonomy"
 
+  annotations(%{"readOnlyHint" => true, "openWorldHint" => true})
+
   alias HexpmMcp.Formatter
 
   # Preserve the original zero-argument wire schema without adding properties.

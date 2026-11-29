@@ -5,6 +5,8 @@ defmodule HexpmMcp.MCP.Tools.DepTree do
 
   use Snodo.Tool.Simple, name: "dep_tree", description: "Build a package dependency tree"
 
+  annotations(%{"readOnlyHint" => true, "openWorldHint" => true})
+
   alias HexpmMcp.Formatter
 
   argument("name", :string, required: true, description: "Package name on hex.pm")

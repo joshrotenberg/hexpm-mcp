@@ -7,6 +7,8 @@ defmodule HexpmMcp.MCP.Tools.ToolboxCategory do
     name: "toolbox_category",
     description: "List projects in a Toolbox category"
 
+  annotations(%{"readOnlyHint" => true, "openWorldHint" => true})
+
   alias HexpmMcp.Formatter
 
   argument("group", :string, required: true, description: "Group slug (e.g. \"web\", \"ai\")")

@@ -7,6 +7,8 @@ defmodule HexpmMcp.MCP.Tools.UpgradeCheck do
     name: "upgrade_check",
     description: "Check mix.exs dependencies for upgrades"
 
+  annotations(%{"readOnlyHint" => true, "openWorldHint" => true})
+
   alias HexpmMcp.Formatter
 
   argument("deps", :string,

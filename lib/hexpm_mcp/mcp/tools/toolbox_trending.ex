@@ -5,6 +5,8 @@ defmodule HexpmMcp.MCP.Tools.ToolboxTrending do
 
   use Snodo.Tool.Simple, name: "toolbox_trending", description: "List trending Elixir packages"
 
+  annotations(%{"readOnlyHint" => true, "openWorldHint" => true})
+
   alias HexpmMcp.Formatter
 
   argument("limit", :integer, description: "Maximum number of projects to return")

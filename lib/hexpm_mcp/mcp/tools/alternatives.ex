@@ -5,6 +5,8 @@ defmodule HexpmMcp.MCP.Tools.Alternatives do
 
   use Snodo.Tool.Simple, name: "alternatives", description: "Find alternative packages"
 
+  annotations(%{"readOnlyHint" => true, "openWorldHint" => true})
+
   alias HexpmMcp.Formatter
 
   argument("name", :string, required: true, description: "Package name on hex.pm")

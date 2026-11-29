@@ -8,6 +8,8 @@ defmodule HexpmMcp.MCP.Tools.ToolboxSearch do
     name: "toolbox_search",
     description: "Search packages through Elixir Toolbox"
 
+  annotations(%{"readOnlyHint" => true, "openWorldHint" => true})
+
   alias HexpmMcp.Formatter
 
   argument("query", :string, required: true, description: "Search query string")

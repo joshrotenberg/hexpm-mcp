@@ -7,6 +7,8 @@ defmodule HexpmMcp.MCP.Tools.AuditMixDeps do
     name: "audit_mix_deps",
     description: "Audit mix.exs dependencies for risks"
 
+  annotations(%{"readOnlyHint" => true, "openWorldHint" => true})
+
   alias HexpmMcp.Formatter
 
   argument("deps", :string,

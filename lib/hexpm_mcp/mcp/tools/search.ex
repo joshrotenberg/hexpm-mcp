@@ -5,6 +5,8 @@ defmodule HexpmMcp.MCP.Tools.Search do
 
   use Snodo.Tool.Simple, name: "search", description: "Search hex.pm packages"
 
+  annotations(%{"readOnlyHint" => true, "openWorldHint" => true})
+
   alias HexpmMcp.Formatter
 
   argument("query", :string, required: true, description: "Search query string")

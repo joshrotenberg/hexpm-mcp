@@ -7,6 +7,8 @@ defmodule HexpmMcp.MCP.Tools.DocItem do
     name: "doc_item",
     description: "Get documentation for a module or function"
 
+  annotations(%{"readOnlyHint" => true, "openWorldHint" => true})
+
   argument("name", :string, required: true, description: "Package name on hex.pm")
   argument("module", :string, required: true, description: "Module name (e.g. \"Plug.Conn\")")
   argument("version", :string, description: "Package version (defaults to latest)")
