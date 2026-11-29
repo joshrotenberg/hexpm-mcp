@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.11](https://github.com/joshrotenberg/hexpm-mcp/compare/v0.3.10...v0.3.11) (2026-11-29)
+
+
+### Bug Fixes
+
+* declare read-only annotations on all tools ([#105](https://github.com/joshrotenberg/hexpm-mcp/issues/105)) ([9ada1a9](https://github.com/joshrotenberg/hexpm-mcp/commit/9ada1a967a0d2d1245de5a06e4b71f67d825964a)), closes [#104](https://github.com/joshrotenberg/hexpm-mcp/issues/104)
+
 ## [0.3.10](https://github.com/joshrotenberg/hexpm-mcp/compare/v0.3.9...v0.3.10) (2026-10-31)
 
 
