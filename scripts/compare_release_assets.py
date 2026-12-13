@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import os
 from pathlib import Path
 import shutil
 import signal
@@ -19,7 +20,10 @@ def check(condition, message):
 def receive(process):
     line = process.stdout.readline(1 << 20)
     check(line.endswith(b"\n"), f"incomplete MCP response: {line[:400]!r}")
-    return json.loads(line)
+    try:
+        return json.loads(line)
+    except json.JSONDecodeError as error:
+        raise RuntimeError(f"non-JSON MCP output: {line[:400]!r}") from error
 
 
 def send(process, method, params, request_id=None):
@@ -70,13 +74,13 @@ def stdio(binary, env, args, *, full):
                 return init["serverInfo"]["version"], catalog["tools"]
         except Exception:
             stderr.seek(0)
-            print(stderr.read(4096).decode(errors="replace"), file=sys.stderr)
+            if errors := stderr.read(4096):
+                print(errors.decode(errors="replace"), file=sys.stderr)
             raise
         finally:
             signal.alarm(0)
             if process.poll() is None:
                 # Burrito can run BEAM as a child of the wrapper.
-                import os
                 os.killpg(process.pid, signal.SIGKILL)
                 process.wait(timeout=5)
             process.stdout.close()
@@ -104,8 +108,7 @@ def extract_binary(archive, binary):
 
 def compare_asset(assets, root, label, expected_names):
     archive, = assets.glob("*.tar.gz")
-    with archive.open("rb") as handle:
-        digest = hashlib.file_digest(handle, "sha256").hexdigest()
+    digest = hashlib.sha256(archive.read_bytes()).hexdigest()
     check(archive.with_name(archive.name + ".sha256").read_text().split() == [digest, archive.name],
           f"{archive.name} checksum mismatch")
     root.mkdir()
