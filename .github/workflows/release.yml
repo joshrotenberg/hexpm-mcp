@@ -44,9 +44,11 @@ jobs:
             triple: aarch64-unknown-linux-musl
           - platform: macos-arm64
             runner: macos-26
+            verify_runner: macos-15
             triple: aarch64-apple-darwin
           - platform: macos-x86_64
             runner: macos-26-intel
+            verify_runner: macos-15-intel
             triple: x86_64-apple-darwin
           - platform: windows-x86_64
             runner: windows-2025
@@ -164,7 +166,7 @@ jobs:
   verify:
     name: Verify (${{ matrix.platform }})
     needs: build
-    runs-on: ${{ matrix.runner }}
+    runs-on: ${{ matrix.verify_runner || matrix.runner }}
     timeout-minutes: 10
     strategy:
       fail-fast: false
@@ -179,6 +181,7 @@ jobs:
           name: release-${{ matrix.platform }}
           path: assets
       - name: Verify on Ubuntu without build tools
+        shell: bash
         if: runner.os == 'Linux'
         run: |
           docker build -t release-comparison - <<'DOCKERFILE'
@@ -190,6 +193,7 @@ jobs:
             -v "$PWD:/comparison:ro" -w /comparison release-comparison \
             python3 scripts/verify_release_asset.py assets | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Verify on Alpine without build tools
+        shell: bash
         if: runner.os == 'Linux'
         run: |
           docker build -t release-comparison-alpine - <<'DOCKERFILE'
@@ -200,6 +204,7 @@ jobs:
             -v "$PWD:/comparison:ro" -w /comparison release-comparison-alpine \
             python3 scripts/verify_release_asset.py assets | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Verify on macOS with Homebrew access blocked
+        shell: bash
         if: runner.os == 'macOS'
         run: |
           profile='(version 1) (allow default)
