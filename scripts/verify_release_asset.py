@@ -1,4 +1,4 @@
-"""Compare the two release archives on a clean Unix runner."""
+"""Verify a release archive on a clean runner."""
 
 import hashlib
 import json
@@ -170,22 +170,21 @@ def compare_asset(assets, root, label, expected_names):
     check(Path(report["binary"]["source"]).samefile(binary), f"{label} init chose a different binary")
     print(f"| {label} | {binary.stat().st_size:,} | {archive.stat().st_size:,} | "
           "stdio | finds the wrapper |", flush=True)
-    return version, tools
+    check(archive.name.startswith(f"hexpm_mcp-{version}-"), f"unexpected version in {archive.name}")
+    return version
 
 
 def main(inputs):
     fixture = json.loads(Path("test/fixtures/mcp_tool_catalog.json").read_text())
     names = sorted(tool["name"] for tool in fixture)
-    print("## Release packaging comparison\n")
+    print("## Release verification\n")
     print("| Packager | Executable bytes | Archive bytes | No-argument launch | Installer dry run |")
     print("| --- | ---: | ---: | --- | --- |")
     with tempfile.TemporaryDirectory() as tmp:
         work = Path(tmp).resolve()
-        burrito = compare_asset(inputs / "burrito", work / "burrito", "Burrito", names)
-        tinfoil = compare_asset(inputs / "tinfoil", work / "tinfoil", "Rust Tinfoil", names)
-    check(burrito == tinfoil, "The artifacts returned different MCP versions or tool definitions")
-    print(f"\nBoth artifacts ran hexpm-mcp {burrito[0]}, served {len(names)} identical tools over stdio, "
-          "completed a live Hex lookup, and accepted an explicit installer dry run.")
+        version = compare_asset(inputs, work / "release", "Tinfoil", names)
+    print(f"\nhexpm-mcp {version} served all {len(names)} tools, "
+          "completed a live Hex lookup, and passed both installer dry runs.")
 
 
 if __name__ == "__main__":

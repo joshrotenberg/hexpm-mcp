@@ -56,11 +56,11 @@ defmodule HexpmMcp.CLI do
   `:handled` when Cheer already printed help or version, and `:usage_error`
   when it already printed a usage error.
 
-  The standalone launcher determines how CLI arguments reach the application.
+  The launcher passes arguments through to the OTP application.
   """
   @spec parse() :: {:serve, keyword()} | {:init, map()} | :handled | :usage_error
   def parse do
-    case Cheer.parse(__MODULE__, Standalone.argv(), prog: "hexpm_mcp") do
+    case Cheer.parse(__MODULE__, System.argv(), prog: "hexpm_mcp") do
       {:ok, __MODULE__, args} -> {:serve, config(args)}
       {:ok, HexpmMcp.CLI.Init, args} -> {:init, args}
       :handled -> :handled
@@ -86,6 +86,6 @@ defmodule HexpmMcp.CLI do
   # A downloaded binary is a local MCP server, so stdio is the useful default
   # there. Everything else keeps the http default the Fly deployment relies on.
   defp default_transport do
-    if Standalone.running?(), do: :stdio, else: :http
+    if Standalone.binary_path(), do: :stdio, else: :http
   end
 end

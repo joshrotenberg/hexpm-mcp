@@ -8,8 +8,9 @@ mix deps.get --only prod --check-locked
 TINFOIL_RELEASE_TAR=1 mix release
 
 export RUSTFLAGS="-C target-feature=+crt-static"
-cargo build --manifest-path tinfoil-spike/Cargo.toml --release --locked --workspace
-tool="$PWD/tinfoil-spike/target/release/tinfoil"
+target=$(rustc -vV | awk '/^host:/ {print $2}')
+cargo build --manifest-path tinfoil-spike/Cargo.toml --release --locked --workspace --target "$target"
+tool="$PWD/tinfoil-spike/target/$target/release/tinfoil"
 set -- "$PWD"/_build/prod/hexpm_mcp-*.tar.gz
 test "$#" -eq 1
 release=$1

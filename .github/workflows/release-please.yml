@@ -60,6 +60,7 @@ jobs:
     uses: ./.github/workflows/release.yml
     with:
       tag: ${{ needs.release-please.outputs.tag_name }}
+      publish: true
     secrets: inherit
 
   deploy:
