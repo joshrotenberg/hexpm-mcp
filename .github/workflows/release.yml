@@ -31,7 +31,7 @@ jobs:
   build:
     name: Build (${{ matrix.platform }})
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 20
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix: &platforms
@@ -63,10 +63,24 @@ jobs:
           path: tinfoil-spike
           persist-credentials: false
       - uses: erlef/setup-beam@v1
-        if: runner.os != 'Linux'
+        if: runner.os == 'Windows'
         with:
           elixir-version: '1.19'
           otp-version: '28.5.0.6'
+      - uses: actions/cache@v5
+        if: runner.os == 'macOS'
+        id: macos-toolchain
+        with:
+          path: ${{ runner.temp }}/hexpm-beam
+          key: macos14-${{ runner.arch }}-${{ hashFiles('scripts/build_macos_toolchain.sh') }}
+      - name: Build OTP and OpenSSL for macOS 14
+        if: runner.os == 'macOS' && steps.macos-toolchain.outputs.cache-hit != 'true'
+        run: bash scripts/build_macos_toolchain.sh "$RUNNER_TEMP/hexpm-beam"
+      - name: Set up Elixir and OTP on macOS
+        if: runner.os == 'macOS'
+        run: |
+          echo "$RUNNER_TEMP/hexpm-beam/elixir/bin" >> "$GITHUB_PATH"
+          echo "$RUNNER_TEMP/hexpm-beam/otp/bin" >> "$GITHUB_PATH"
       - name: Build the portable Linux release in Alpine
         if: runner.os == 'Linux'
         env:
@@ -84,6 +98,11 @@ jobs:
             export RUSTFLAGS="-C target-feature=+crt-static"
           fi
           cargo build --release --locked --workspace
+      - name: Install the Mix tools on macOS
+        if: runner.os == 'macOS'
+        run: |
+          mix local.hex --force
+          mix local.rebar --force
       - name: Assemble the Mix release tarball
         if: runner.os != 'Linux'
         env:
@@ -103,12 +122,13 @@ jobs:
           test "${#releases[@]}" = 1
           mkdir -p "$stage/share/doc/hexpm_mcp" rehearsal
           (cd "$RUNNER_TEMP" && PATH=/usr/bin:/bin:/usr/sbin:/sbin \
-            "$tool" pack "${releases[0]}" --min-macos 26.0 -o "$stage/hexpm_mcp")
+            "$tool" pack "${releases[0]}" --min-macos 14.0 -o "$stage/hexpm_mcp")
           versioned_name=${releases[0]##*/}
           archive="${versioned_name%.tar.gz}-$TRIPLE.tar.gz"
           cp LICENSE "$stage/"
+          cp "$RUNNER_TEMP/hexpm-beam/openssl-LICENSE.txt" "$stage/share/doc/hexpm_mcp/OpenSSL-LICENSE.txt"
           cp README.md "$stage/share/doc/hexpm_mcp/"
-          tar -czf "rehearsal/$archive" -C "$stage" hexpm_mcp LICENSE share/doc/hexpm_mcp/README.md
+          tar -czf "rehearsal/$archive" -C "$stage" hexpm_mcp LICENSE share/doc/hexpm_mcp/README.md share/doc/hexpm_mcp/OpenSSL-LICENSE.txt
           (cd rehearsal && shasum -a 256 "$archive" > "$archive.sha256")
           elixir --version > rehearsal/toolchain.txt
           "$tool" inspect "$stage/hexpm_mcp" >> rehearsal/toolchain.txt
