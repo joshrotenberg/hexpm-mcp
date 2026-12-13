@@ -150,10 +150,10 @@ defmodule HexpmMcp.MixProject do
   end
 
   defp release_steps do
-    if burrito_build?() do
-      [:assemble, &Burrito.wrap/1]
-    else
-      [:assemble]
+    cond do
+      burrito_build?() -> [:assemble, &Burrito.wrap/1]
+      System.get_env("TINFOIL_RELEASE_TAR") == "1" -> [:assemble, :tar]
+      true -> [:assemble]
     end
   end
 
