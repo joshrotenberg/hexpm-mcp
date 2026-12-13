@@ -204,7 +204,8 @@ def verify_asset(assets, root, label, expected_names):
     if sys.platform == "win32":
         system = Path(os.environ["SystemRoot"])
         env.update(SystemRoot=str(system), PATH=str(system / "System32"),
-                   USERPROFILE=str(home), LOCALAPPDATA=str(home / "AppData" / "Local"))
+                   USERPROFILE=str(home), LOCALAPPDATA=str(home / "AppData" / "Local"),
+                   TEMP=str(root), TMP=str(root))
         codex = str(system / "System32" / "where.exe")
 
     version, tools = stdio(binary, env, ["--transport", "stdio"], full=True)

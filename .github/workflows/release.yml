@@ -59,7 +59,7 @@ jobs:
       - uses: actions/checkout@v5
         with:
           repository: joshrotenberg/tinfoil-spike
-          ref: 314613dd810cb584901017d69af9693ec29fa704
+          ref: 08f9742fd6e6e9490543ebf740dd3920e19b0c76
           path: tinfoil-spike
           persist-credentials: false
       - uses: erlef/setup-beam@v1
