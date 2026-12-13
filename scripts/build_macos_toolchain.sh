@@ -23,7 +23,7 @@ fetch "https://github.com/openssl/openssl/releases/download/openssl-$openssl_ver
 fetch "https://github.com/erlang/otp/releases/download/OTP-$otp_version/otp_src_$otp_version.tar.gz" \
   49d7a75e906334af54ae336ba53fc4e6ad100645e8e7efd3be008de284dab3ba
 fetch "https://github.com/elixir-lang/elixir/releases/download/v$elixir_version/elixir-otp-28.zip" \
-  3e76be45d819bc65f238ac308ad29bcc91e06effeb6508a92f57dd65f48371e5c
+  3e76be45d819bc65f238c308ad29bcc91e06effeb6508a92f57dd65f48371e5c
 
 case $(uname -m) in
   arm64) ssl_target=darwin64-arm64-cc ;;
