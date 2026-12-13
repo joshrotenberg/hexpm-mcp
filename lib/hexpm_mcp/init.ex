@@ -125,7 +125,8 @@ defmodule HexpmMcp.Init do
 
   defp plan(args, env) do
     dir = install_dir(args, env)
-    installed = Path.join([dir, "bin", "hexpm_mcp"])
+    executable = if match?({:win32, _}, :os.type()), do: "hexpm_mcp.exe", else: "hexpm_mcp"
+    installed = Path.join([dir, "bin", executable])
     {source, binary_issues} = source_binary(args, env)
     {hosts, host_issues, skipped} = hosts(args, env)
 

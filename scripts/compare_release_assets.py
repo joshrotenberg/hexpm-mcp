@@ -10,6 +10,8 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import threading
+import zipfile
 
 
 def check(condition, message):
@@ -39,8 +41,16 @@ def send(process, method, params, request_id=None):
     return reply["result"]
 
 
-def deadline(_signal, _frame):
-    raise TimeoutError("MCP subprocess timed out")
+def kill(process):
+    if process.poll() is not None:
+        return
+    try:
+        if sys.platform == "win32":
+            process.kill()
+        else:
+            os.killpg(process.pid, signal.SIGKILL)
+    except ProcessLookupError:
+        pass
 
 
 def stdio(binary, env, args, *, full):
@@ -48,9 +58,10 @@ def stdio(binary, env, args, *, full):
     with tempfile.TemporaryFile() as stderr:
         process = subprocess.Popen(
             [binary, *args], env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-            stderr=stderr, start_new_session=True,
+            stderr=stderr, start_new_session=sys.platform != "win32",
         )
-        signal.alarm(25 if full else 6)
+        timeout = threading.Timer(25 if full else 6, kill, args=(process,))
+        timeout.start()
         try:
             init = send(process, "initialize", {
                 "protocolVersion": protocol,
@@ -78,11 +89,9 @@ def stdio(binary, env, args, *, full):
                 print(errors.decode(errors="replace"), file=sys.stderr)
             raise
         finally:
-            signal.alarm(0)
-            if process.poll() is None:
-                # Burrito can run BEAM as a child of the wrapper.
-                os.killpg(process.pid, signal.SIGKILL)
-                process.wait(timeout=5)
+            timeout.cancel()
+            kill(process)
+            process.wait(timeout=5)
             process.stdout.close()
             process.stdin.close()
 
@@ -94,27 +103,36 @@ def run_cli(binary, env, *args):
 
 
 def extract_binary(archive, binary):
-    with tarfile.open(archive, "r:gz") as tar:
-        for name in ("LICENSE", "share/doc/hexpm_mcp/README.md"):
-            with tar.extractfile(name) as member:
-                check(member.read() == Path(name.replace("share/doc/hexpm_mcp/", "")).read_bytes(),
-                      f"{archive.name} has unexpected {name}")
-        member = tar.getmember("hexpm_mcp")
-        check(member.isfile() and member.mode & 0o100, f"{archive.name} must contain an executable")
-        with tar.extractfile(member) as source, binary.open("xb") as target:
-            shutil.copyfileobj(source, target)
-        binary.chmod(0o755)
+    if archive.suffix == ".zip":
+        with zipfile.ZipFile(archive) as package:
+            copy_package_files(package.open, binary)
+    else:
+        with tarfile.open(archive, "r:gz") as package:
+            member = package.getmember(binary.name)
+            check(member.isfile() and member.mode & 0o100, f"{archive.name} must contain an executable")
+            copy_package_files(package.extractfile, binary)
+    binary.chmod(0o755)
+
+
+def copy_package_files(open_member, binary):
+    docs = {"LICENSE": "LICENSE", "share/doc/hexpm_mcp/README.md": "README.md"}
+    for member_name, source_name in docs.items():
+        with open_member(member_name) as member:
+            check(member.read() == Path(source_name).read_bytes(), f"unexpected {member_name}")
+    with open_member(binary.name) as source, binary.open("xb") as target:
+        shutil.copyfileobj(source, target)
 
 
 def compare_asset(assets, root, label, expected_names):
-    archive, = assets.glob("*.tar.gz")
+    suffix = "*.zip" if sys.platform == "win32" else "*.tar.gz"
+    archive, = assets.glob(suffix)
     digest = hashlib.sha256(archive.read_bytes()).hexdigest()
     check(archive.with_name(archive.name + ".sha256").read_text().split() == [digest, archive.name],
           f"{archive.name} checksum mismatch")
     root.mkdir()
     home = root / "home"
     home.mkdir()
-    binary = root / "hexpm_mcp"
+    binary = root / ("hexpm_mcp.exe" if sys.platform == "win32" else "hexpm_mcp")
     extract_binary(archive, binary)
     env = {
         "PATH": "/usr/bin:/bin:/usr/sbin:/sbin",
@@ -126,6 +144,13 @@ def compare_asset(assets, root, label, expected_names):
         "HEXPM_MCP_PORT": "-1",
     }
 
+    codex = "/usr/bin/true"
+    if sys.platform == "win32":
+        system = Path(os.environ["SystemRoot"])
+        env.update(SystemRoot=str(system), PATH=str(system / "System32"),
+                   USERPROFILE=str(home), LOCALAPPDATA=str(home / "AppData" / "Local"))
+        codex = str(system / "System32" / "where.exe")
+
     version, tools = stdio(binary, env, ["--transport", "stdio"], full=True)
     check(sorted(tool["name"] for tool in tools) == expected_names, f"{label} MCP catalog differs")
     result = run_cli(binary, env, "--version")
@@ -134,7 +159,7 @@ def compare_asset(assets, root, label, expected_names):
 
     stdio(binary, env, [], full=False)
 
-    init = ["init", "--dry-run", "--host", "codex", "--codex-bin", "/usr/bin/true", "--output", "json"]
+    init = ["init", "--dry-run", "--host", "codex", "--codex-bin", codex, "--output", "json"]
     explicit = run_cli(binary, env, *init, "--binary", str(binary))
     check(explicit.returncode == 0 and json.loads(explicit.stdout)["status"] == "planned",
           f"{label} explicit init dry run failed: {explicit.stdout} {explicit.stderr}")
@@ -151,7 +176,6 @@ def compare_asset(assets, root, label, expected_names):
 def main(inputs):
     fixture = json.loads(Path("test/fixtures/mcp_tool_catalog.json").read_text())
     names = sorted(tool["name"] for tool in fixture)
-    signal.signal(signal.SIGALRM, deadline)
     print("## Release packaging comparison\n")
     print("| Packager | Executable bytes | Archive bytes | No-argument launch | Installer dry run |")
     print("| --- | ---: | ---: | --- | --- |")

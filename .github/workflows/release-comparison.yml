@@ -28,6 +28,8 @@ jobs:
             target: darwin_arm64_cross
           - platform: macos-x86_64
             target: darwin_x86_64_cross
+          - platform: windows-x86_64
+            target: windows_x86_64
     steps:
       - uses: actions/checkout@v5
         with:
@@ -75,6 +77,9 @@ jobs:
           - platform: macos-x86_64
             runner: macos-26-intel
             triple: x86_64-apple-darwin
+          - platform: windows-x86_64
+            runner: windows-2025
+            triple: x86_64-pc-windows-msvc
     steps:
       - uses: actions/checkout@v5
         with:
@@ -82,11 +87,11 @@ jobs:
       - uses: actions/checkout@v5
         with:
           repository: joshrotenberg/tinfoil-spike
-          ref: a09e7d6836b5f0fc2dc265ab21cdc554f3ce04bc
+          ref: 44302ac339d6f666f9d9d6904e69178b327dd4ea
           path: tinfoil-spike
           persist-credentials: false
       - uses: erlef/setup-beam@v1
-        if: runner.os == 'Linux'
+        if: runner.os != 'macOS'
         with:
           elixir-version: '1.19'
           otp-version: '28.5.0.6'
@@ -103,7 +108,12 @@ jobs:
           mix local.rebar --force
       - name: Build the Rust packer and launcher
         working-directory: tinfoil-spike
-        run: cargo build --release --locked --workspace
+        shell: bash
+        run: |
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            export RUSTFLAGS="-C target-feature=+crt-static"
+          fi
+          cargo build --release --locked --workspace
       - name: Assemble the Mix release tarball
         env:
           TINFOIL_RELEASE_TAR: '1'
@@ -111,6 +121,7 @@ jobs:
           mix deps.get --only prod --check-locked
           mix release
       - name: Pack the tarball and prepare the comparison asset
+        if: runner.os != 'Windows'
         env:
           TRIPLE: ${{ matrix.triple }}
           COPYFILE_DISABLE: '1'
@@ -135,6 +146,26 @@ jobs:
           (cd rehearsal && shasum -a 256 "$archive" > "$archive.sha256")
           elixir --version > rehearsal/toolchain.txt
           "$tool" inspect "$stage/hexpm_mcp" >> rehearsal/toolchain.txt
+      - name: Pack the Windows tarball and prepare the comparison asset
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          TRIPLE: ${{ matrix.triple }}
+        run: |
+          $stage = Join-Path $env:RUNNER_TEMP stage
+          $release = @(Get-ChildItem _build/prod/hexpm_mcp-*.tar.gz)
+          if ($release.Count -ne 1) { throw "Expected exactly one Mix tarball" }
+          $stem = $release[0].Name -replace '\.tar\.gz$', ''
+          New-Item -ItemType Directory "$stage/share/doc/hexpm_mcp", rehearsal | Out-Null
+          & ./tinfoil-spike/target/release/tinfoil.exe pack $release[0].FullName -o "$stage/hexpm_mcp.exe"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Copy-Item LICENSE "$stage/"
+          Copy-Item README.md "$stage/share/doc/hexpm_mcp/"
+          $name = "$stem-$env:TRIPLE.zip"
+          Compress-Archive -Path "$stage/*" -DestinationPath "rehearsal/$name"
+          $sha = (Get-FileHash "rehearsal/$name" -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$sha  $name" | Set-Content -Encoding ASCII "rehearsal/$name.sha256"
+          elixir --version | Set-Content rehearsal/toolchain.txt
       - uses: actions/upload-artifact@v7
         with:
           name: tinfoil-${{ matrix.platform }}
@@ -160,6 +191,8 @@ jobs:
             runner: macos-26-intel
           - platform: linux-arm64
             runner: ubuntu-24.04-arm
+          - platform: windows-x86_64
+            runner: windows-2025
     steps:
       - uses: actions/checkout@v5
         with:
@@ -200,3 +233,9 @@ jobs:
           fi
           /usr/bin/sandbox-exec -p "$profile" /usr/bin/python3 scripts/compare_release_assets.py inputs \
             | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Compare on Windows without a BEAM installation
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          python scripts/compare_release_assets.py inputs | Tee-Object -FilePath $env:GITHUB_STEP_SUMMARY -Append
+          exit $LASTEXITCODE
