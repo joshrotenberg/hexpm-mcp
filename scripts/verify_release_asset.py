@@ -123,7 +123,63 @@ def copy_package_files(open_member, binary):
         shutil.copyfileobj(source, target)
 
 
-def compare_asset(assets, root, label, expected_names):
+def verify_installer(archive, root, binary, env, version):
+    # Run the real installer against files from this Actions run. Use only a
+    # temporary install directory and verify that it replaces an older file.
+    mirror = root / "downloads"
+    mirror.mkdir()
+    shutil.copyfile(archive, mirror / archive.name)
+    shutil.copyfile(archive.with_name(archive.name + ".sha256"), mirror / "checksums-sha256.txt")
+    target = root / "installer output"
+    target.mkdir()
+    installed = target / binary.name
+    installed.write_bytes(b"old executable")
+    tools = root / "installer tools"
+    tools.mkdir()
+    tag = f"v{version}"
+    install_env = dict(env, HEXPM_FIXTURE_ASSETS=str(mirror),
+                       HEXPM_FIXTURE_BASE=f"https://github.com/joshrotenberg/hexpm-mcp/releases/download/{tag}/")
+    if sys.platform == "win32":
+        wrapper = tools / "install.ps1"
+        wrapper.write_text("""param($Installer, $Tag, $Destination)
+$ErrorActionPreference = "Stop"
+function Invoke-WebRequest {
+  param([string]$Uri, [string]$OutFile, [switch]$UseBasicParsing)
+  if (!$Uri.StartsWith($env:HEXPM_FIXTURE_BASE)) { throw "unexpected download $Uri" }
+  $name = ($Uri -split '/')[-1]
+  Copy-Item -LiteralPath (Join-Path $env:HEXPM_FIXTURE_ASSETS $name) -Destination $OutFile
+}
+& $Installer -Version $Tag -InstallDir $Destination
+""", encoding="utf-8")
+        pwsh = shutil.which("pwsh")
+        check(pwsh is not None, "PowerShell 7 is required to verify install.ps1")
+        install_env["TEMP"] = str(root)
+        argv = [pwsh, "-NoProfile", "-NonInteractive", "-File", str(wrapper),
+                str(Path("scripts/install.ps1").resolve()), tag, str(target)]
+    else:
+        curl = tools / "curl"
+        curl.write_text("""#!/bin/sh
+set -eu
+test "$1" = "-fsSL"
+test "$2" = "-o"
+case "$4" in
+  "$HEXPM_FIXTURE_BASE"*) cp "$HEXPM_FIXTURE_ASSETS/${4##*/}" "$3" ;;
+  *) echo "unexpected download $4" >&2; exit 1 ;;
+esac
+""", encoding="utf-8")
+        curl.chmod(0o755)
+        install_env["PATH"] = str(tools) + os.pathsep + env["PATH"]
+        argv = ["sh", "scripts/install.sh", "--version", tag, "--install-dir", str(target)]
+    result = subprocess.run(argv, env=install_env, text=True, capture_output=True, timeout=25)
+    check(result.returncode == 0 and "Checksum OK." in result.stdout,
+          f"installer failed: {result.stdout} {result.stderr}")
+    check(installed.read_bytes() == binary.read_bytes(), "installer produced a different binary")
+    result = run_cli(installed, env, "--version")
+    check(result.returncode == 0 and result.stdout.strip() == f"hexpm_mcp {version}",
+          f"installed binary failed: {result.stdout} {result.stderr}")
+
+
+def verify_asset(assets, root, label, expected_names):
     suffix = "*.zip" if sys.platform == "win32" else "*.tar.gz"
     archive, = assets.glob(suffix)
     digest = hashlib.sha256(archive.read_bytes()).hexdigest()
@@ -171,6 +227,7 @@ def compare_asset(assets, root, label, expected_names):
     print(f"| {label} | {binary.stat().st_size:,} | {archive.stat().st_size:,} | "
           "stdio | finds the wrapper |", flush=True)
     check(archive.name.startswith(f"hexpm_mcp-{version}-"), f"unexpected version in {archive.name}")
+    verify_installer(archive, root, binary, env, version)
     return version
 
 
@@ -182,9 +239,9 @@ def main(inputs):
     print("| --- | ---: | ---: | --- | --- |")
     with tempfile.TemporaryDirectory() as tmp:
         work = Path(tmp).resolve()
-        version = compare_asset(inputs, work / "release", "Tinfoil", names)
+        version = verify_asset(inputs, work / "release", "Tinfoil", names)
     print(f"\nhexpm-mcp {version} served all {len(names)} tools, "
-          "completed a live Hex lookup, and passed both installer dry runs.")
+          "completed a live Hex lookup, and passed both init dry runs and an installer upgrade.")
 
 
 if __name__ == "__main__":
