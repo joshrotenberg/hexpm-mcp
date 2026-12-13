@@ -67,10 +67,10 @@ jobs:
         include:
           - platform: linux-x86_64
             runner: ubuntu-24.04
-            triple: x86_64-unknown-linux-gnu
+            triple: x86_64-unknown-linux-musl
           - platform: linux-arm64
             runner: ubuntu-24.04-arm
-            triple: aarch64-unknown-linux-gnu
+            triple: aarch64-unknown-linux-musl
           - platform: macos-arm64
             runner: macos-26
             triple: aarch64-apple-darwin
@@ -87,26 +87,24 @@ jobs:
       - uses: actions/checkout@v5
         with:
           repository: joshrotenberg/tinfoil-spike
-          ref: 44302ac339d6f666f9d9d6904e69178b327dd4ea
+          ref: 314613dd810cb584901017d69af9693ec29fa704
           path: tinfoil-spike
           persist-credentials: false
       - uses: erlef/setup-beam@v1
-        if: runner.os != 'macOS'
+        if: runner.os != 'Linux'
         with:
           elixir-version: '1.19'
           otp-version: '28.5.0.6'
-      - name: Install Linux packaging tools
+      - name: Build the portable Linux release in Alpine
         if: runner.os == 'Linux'
+        env:
+          TRIPLE: ${{ matrix.triple }}
         run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends binutils patchelf
-      - name: Install macOS Elixir and OTP
-        if: runner.os == 'macOS'
-        run: |
-          brew install elixir
-          mix local.hex --force
-          mix local.rebar --force
+          docker run --rm -e MIX_ENV=prod -e TRIPLE \
+            -v "$PWD:/project" -w /project elixir:1.19.7-otp-28-alpine \
+            sh scripts/build_musl_asset.sh
       - name: Build the Rust packer and launcher
+        if: runner.os != 'Linux'
         working-directory: tinfoil-spike
         shell: bash
         run: |
@@ -115,13 +113,14 @@ jobs:
           fi
           cargo build --release --locked --workspace
       - name: Assemble the Mix release tarball
+        if: runner.os != 'Linux'
         env:
           TINFOIL_RELEASE_TAR: '1'
         run: |
           mix deps.get --only prod --check-locked
           mix release
       - name: Pack the tarball and prepare the comparison asset
-        if: runner.os != 'Windows'
+        if: runner.os == 'macOS'
         env:
           TRIPLE: ${{ matrix.triple }}
           COPYFILE_DISABLE: '1'
@@ -131,13 +130,8 @@ jobs:
           releases=("$PWD"/_build/prod/hexpm_mcp-*.tar.gz)
           test "${#releases[@]}" = 1
           mkdir -p "$stage/share/doc/hexpm_mcp" rehearsal
-          if [[ "$RUNNER_OS" == macOS ]]; then
-            flags=(--allow "$(brew --prefix openssl@4)" --min-macos 26.0)
-          else
-            flags=(--strip-debug)
-          fi
           (cd "$RUNNER_TEMP" && PATH=/usr/bin:/bin:/usr/sbin:/sbin \
-            "$tool" pack "${releases[0]}" "${flags[@]}" -o "$stage/hexpm_mcp")
+            "$tool" pack "${releases[0]}" --min-macos 26.0 -o "$stage/hexpm_mcp")
           versioned_name=${releases[0]##*/}
           archive="${versioned_name%.tar.gz}-$TRIPLE.tar.gz"
           cp LICENSE "$stage/"
@@ -215,6 +209,16 @@ jobs:
           DOCKERFILE
           docker run --rm --user nobody --read-only --tmpfs /tmp:exec,mode=1777 \
             -v "$PWD:/comparison:ro" -w /comparison release-comparison \
+            python3 scripts/compare_release_assets.py inputs | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Compare on Alpine without build tools
+        if: runner.os == 'Linux'
+        run: |
+          docker build -t release-comparison-alpine - <<'DOCKERFILE'
+          FROM alpine:3.23
+          RUN apk add --no-cache ca-certificates python3
+          DOCKERFILE
+          docker run --rm --user nobody --read-only --tmpfs /tmp:exec,mode=1777 \
+            -v "$PWD:/comparison:ro" -w /comparison release-comparison-alpine \
             python3 scripts/compare_release_assets.py inputs | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Compare on macOS with Homebrew access blocked
         if: runner.os == 'macOS'

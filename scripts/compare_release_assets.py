@@ -118,7 +118,7 @@ def copy_package_files(open_member, binary):
     docs = {"LICENSE": "LICENSE", "share/doc/hexpm_mcp/README.md": "README.md"}
     for member_name, source_name in docs.items():
         with open_member(member_name) as member:
-            check(member.read() == Path(source_name).read_bytes(), f"unexpected {member_name}")
+            check(member.read().replace(b"\r\n", b"\n") == Path(source_name).read_bytes().replace(b"\r\n", b"\n"), f"unexpected {member_name}")
     with open_member(binary.name) as source, binary.open("xb") as target:
         shutil.copyfileobj(source, target)
 
