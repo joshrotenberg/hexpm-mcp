@@ -132,11 +132,7 @@ def compare_asset(assets, root, label, expected_names):
     check(result.returncode == 0 and result.stdout.strip() == f"hexpm_mcp {version}",
           f"{label} --version returned {result.returncode}: {result.stdout} {result.stderr}")
 
-    try:
-        stdio(binary, env, [], full=False)
-        default = "stdio"
-    except (RuntimeError, TimeoutError, BrokenPipeError):
-        default = "requires --transport stdio"
+    stdio(binary, env, [], full=False)
 
     init = ["init", "--dry-run", "--host", "codex", "--codex-bin", "/usr/bin/true", "--output", "json"]
     explicit = run_cli(binary, env, *init, "--binary", str(binary))
@@ -144,15 +140,11 @@ def compare_asset(assets, root, label, expected_names):
           f"{label} explicit init dry run failed: {explicit.stdout} {explicit.stderr}")
     implicit = run_cli(binary, env, *init)
     report = json.loads(implicit.stdout)
-    if implicit.returncode == 0 and report["status"] == "planned":
-        check(Path(report["binary"]["source"]).samefile(binary), f"{label} init chose a different binary")
-        installer = "finds the wrapper"
-    else:
-        check(implicit.returncode == 1 and report["status"] == "not_ready",
-              f"{label} unexpected init result: {implicit.stdout} {implicit.stderr}")
-        installer = "requires --binary"
+    check(implicit.returncode == 0 and report["status"] == "planned",
+          f"{label} implicit init dry run failed: {implicit.stdout} {implicit.stderr}")
+    check(Path(report["binary"]["source"]).samefile(binary), f"{label} init chose a different binary")
     print(f"| {label} | {binary.stat().st_size:,} | {archive.stat().st_size:,} | "
-          f"{default} | {installer} |", flush=True)
+          "stdio | finds the wrapper |", flush=True)
     return version, tools
 
 

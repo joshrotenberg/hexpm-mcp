@@ -12,8 +12,7 @@ defmodule HexpmMcp.Init do
   manifests get the application version, which the committed ones leave out.
   """
 
-  # Burrito is an optional dependency; calls are guarded by Code.ensure_loaded?/1.
-  alias Burrito.Util.Args
+  alias HexpmMcp.Standalone
 
   @marketplace "hexpm-local"
   @plugin "hexpm"
@@ -117,20 +116,9 @@ defmodule HexpmMcp.Init do
     %{
       home: System.user_home!(),
       xdg_data_home: System.get_env("XDG_DATA_HOME"),
-      bin_path: burrito_bin_path(),
+      bin_path: Standalone.binary_path(),
       find_executable: &System.find_executable/1
     }
-  end
-
-  # The wrapper binary, not the payload Burrito unpacks into its cache. The
-  # cache is keyed by version, so a path into it breaks on the next upgrade.
-  defp burrito_bin_path do
-    if Code.ensure_loaded?(Args) do
-      case Args.get_bin_path() do
-        :not_in_burrito -> nil
-        path -> path
-      end
-    end
   end
 
   # -- Plan --
