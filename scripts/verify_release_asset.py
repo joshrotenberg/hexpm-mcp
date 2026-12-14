@@ -200,7 +200,8 @@ def verify_asset(assets, root, label, expected_names):
         "HEXPM_MCP_PORT": "-1",
     }
 
-    codex = "/usr/bin/true"
+    # Init only checks that the override exists during a dry run.
+    codex = "/bin/sh"
     if sys.platform == "win32":
         system = Path(os.environ["SystemRoot"])
         env.update(SystemRoot=str(system), PATH=str(system / "System32"),
