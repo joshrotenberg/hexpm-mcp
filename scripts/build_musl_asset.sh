@@ -1,16 +1,13 @@
 #!/bin/sh
 # Run inside the Alpine BEAM build image for the current architecture.
 set -eu
-apk add --no-cache binutils build-base cargo git patchelf
+apk add --no-cache binutils build-base git patchelf
 mix local.hex --force
 mix local.rebar --force
 mix deps.get --only prod --check-locked
 TINFOIL_RELEASE_TAR=1 mix release
 
-export RUSTFLAGS="-C target-feature=+crt-static"
-target=$(rustc -vV | awk '/^host:/ {print $2}')
-cargo build --manifest-path tinfoil-spike/Cargo.toml --release --locked --workspace --target "$target"
-tool="$PWD/tinfoil-spike/target/$target/release/tinfoil"
+tool="$PWD/tinfoil/tinfoil"
 set -- "$PWD"/_build/prod/hexpm_mcp-*.tar.gz
 test "$#" -eq 1
 release=$1
