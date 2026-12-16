@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.13](https://github.com/joshrotenberg/hexpm-mcp/compare/v0.3.12...v0.3.13) (2026-12-16)
+
+
+### Bug Fixes
+
+* **release:** publish only after verifying all uploaded assets ([d641282](https://github.com/joshrotenberg/hexpm-mcp/commit/d64128226638d660bae3ab37a3d9ea8624ec096b))
+
 ## [0.3.12](https://github.com/joshrotenberg/hexpm-mcp/compare/v0.3.11...v0.3.12) (2026-12-16)
 
 
