@@ -72,7 +72,7 @@ defmodule HexpmMcp.CLITest do
     end
 
     test "defaults to http when not running as a standalone binary" do
-      # The test suite is never a Burrito binary, so this is the mix/release
+      # The test suite is never a standalone binary, so this is the mix/release
       # default. The standalone default is :stdio.
       assert CLI.config(%{})[:transport] == :http
     end

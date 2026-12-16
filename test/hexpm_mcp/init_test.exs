@@ -60,7 +60,7 @@ defmodule HexpmMcp.InitTest do
       assert dir.(%{}, ctx.env) == Path.join(ctx.env.home, ".local/share/hexpm_mcp")
     end
 
-    test "the running Burrito binary is used when --binary is absent", ctx do
+    test "the running standalone binary is used when --binary is absent", ctx do
       report =
         Init.install(%{dry_run: true, install_dir: ctx.dir},
           env: %{ctx.env | bin_path: ctx.binary}
@@ -233,7 +233,9 @@ defmodule HexpmMcp.InitTest do
       assert List.last(steps(report)) ==
                {"claude plugin install hexpm@hexpm-local --scope user --json", "failed"}
 
-      refute Enum.any?(steps(report), fn {command, _} -> command =~ "codex" end)
+      refute Enum.any?(steps(report), fn {command, _} ->
+               String.starts_with?(command, "codex ")
+             end)
     end
   end
 

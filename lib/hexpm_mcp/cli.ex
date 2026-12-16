@@ -2,19 +2,17 @@ defmodule HexpmMcp.CLI do
   @moduledoc """
   Command-line interface for the server.
 
-  The OTP application callback is the real entry point in every mode. Burrito
-  boots the BEAM and hands control to the OTP application callback; it never
-  calls a `main/1`, and the `main_module` release key is metadata only. So this
-  module turns argv into configuration and lets `start/2` build the supervision
-  tree from it.
+  The OTP application callback is the entry point. This module turns argv
+  into configuration so the callback can build its supervision tree.
 
-  `Cheer.parse/3` is what makes that shape work. Unlike `Cheer.run/3` it
-  resolves and validates argv without invoking a command handler, which is the
-  right fit when arguments configure a long-running process rather than driving
-  a unit of work.
+  `Cheer.parse/3` resolves and validates arguments without invoking a command
+  handler. This lets the same code configure a long-running server and
+  dispatch the one-shot commands.
   """
 
   use Cheer.Command
+
+  alias HexpmMcp.Standalone
 
   # Kept in lockstep with mix.exs and resolved at compile time, matching
   # HexpmMcp.MCP.Server. There is no Mix at runtime in a release.
@@ -58,15 +56,11 @@ defmodule HexpmMcp.CLI do
   `:handled` when Cheer already printed help or version, and `:usage_error`
   when it already printed a usage error.
 
-  argv comes from `Cheer.argv/0` because a Burrito-wrapped binary does not
-  populate `System.argv/0`; its arguments arrive through
-  `Burrito.Util.Args.argv/0` instead. Reading the wrong one fails silently:
-  every option falls through to its default and the server looks like it
-  started fine while speaking the wrong protocol.
+  The launcher passes arguments through to the OTP application.
   """
   @spec parse() :: {:serve, keyword()} | {:init, map()} | :handled | :usage_error
   def parse do
-    case Cheer.parse(__MODULE__, Cheer.argv(), prog: "hexpm_mcp") do
+    case Cheer.parse(__MODULE__, System.argv(), prog: "hexpm_mcp") do
       {:ok, __MODULE__, args} -> {:serve, config(args)}
       {:ok, HexpmMcp.CLI.Init, args} -> {:init, args}
       :handled -> :handled
@@ -92,12 +86,6 @@ defmodule HexpmMcp.CLI do
   # A downloaded binary is a local MCP server, so stdio is the useful default
   # there. Everything else keeps the http default the Fly deployment relies on.
   defp default_transport do
-    if standalone?(), do: :stdio, else: :http
-  end
-
-  # False under `mix run`, `iex -S mix`, and an ordinary assembled release,
-  # which is what keeps those tools' argv from being read as our own.
-  defp standalone? do
-    Code.ensure_loaded?(Burrito.Util) and Burrito.Util.running_standalone?()
+    if Standalone.binary_path(), do: :stdio, else: :http
   end
 end
