@@ -183,8 +183,9 @@ def verify_asset(assets, root, label, expected_names):
     suffix = "*.zip" if sys.platform == "win32" else "*.tar.gz"
     archive, = assets.glob(suffix)
     digest = hashlib.sha256(archive.read_bytes()).hexdigest()
-    check(archive.with_name(archive.name + ".sha256").read_text().split() == [digest, archive.name],
-          f"{archive.name} checksum mismatch")
+    checksum = archive.with_name(archive.name + ".sha256").read_bytes()
+    check(checksum == f"{digest}  {archive.name}\n".encode("ascii"),
+          f"{archive.name} requires a matching SHA-256 checksum with a single LF terminator")
     root.mkdir()
     home = root / "home"
     home.mkdir()

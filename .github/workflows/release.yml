@@ -165,7 +165,8 @@ jobs:
           $name = "$stem-$env:TRIPLE.zip"
           Compress-Archive -Path "$stage/*" -DestinationPath "rehearsal/$name"
           $sha = (Get-FileHash "rehearsal/$name" -Algorithm SHA256).Hash.ToLowerInvariant()
-          "$sha  $name" | Set-Content -Encoding ASCII "rehearsal/$name.sha256"
+          # shasum on Unix treats a carriage return as part of the filename.
+          "$sha  $name`n" | Set-Content -NoNewline -Encoding ASCII "rehearsal/$name.sha256"
           elixir --version | Set-Content rehearsal/toolchain.txt
       - uses: actions/upload-artifact@v7
         with:
@@ -241,10 +242,56 @@ jobs:
           python scripts/verify_release_asset.py assets | Tee-Object -FilePath $env:GITHUB_STEP_SUMMARY -Append
           exit $LASTEXITCODE
 
+  checksums:
+    name: Verify the five release checksums
+    needs: verify
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: release-*
+          merge-multiple: true
+          path: assets
+      - name: Verify filenames and combine checksums
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          cd assets
+          # An untagged rehearsal still checks the exact release asset names.
+          macos=(hexpm_mcp-*-aarch64-apple-darwin.tar.gz)
+          version=${macos[0]#hexpm_mcp-}
+          version=${version%-aarch64-apple-darwin.tar.gz}
+          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ || ( -n "$TAG" && "$TAG" != "v$version" ) ]]; then
+            echo "Unexpected release version '$version' for tag '$TAG'" >&2
+            exit 1
+          fi
+          archives=(
+            "hexpm_mcp-$version-aarch64-apple-darwin.tar.gz"
+            "hexpm_mcp-$version-x86_64-apple-darwin.tar.gz"
+            "hexpm_mcp-$version-aarch64-unknown-linux-musl.tar.gz"
+            "hexpm_mcp-$version-x86_64-unknown-linux-musl.tar.gz"
+            "hexpm_mcp-$version-x86_64-pc-windows-msvc.zip"
+          )
+          downloaded=(*.tar.gz *.zip)
+          if [[ ${#downloaded[@]} -ne ${#archives[@]} ]]; then
+            echo "Expected exactly five release archives" >&2
+            exit 1
+          fi
+          for archive in "${archives[@]}"; do
+            cat "$archive.sha256"
+          done > checksums-sha256.txt
+          shasum -a 256 --check checksums-sha256.txt
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release-checksums
+          path: assets/checksums-sha256.txt
+          retention-days: 3
+          if-no-files-found: error
+
   publish:
     name: Attach verified binaries to the existing release
     if: inputs.publish && inputs.tag != ''
-    needs: verify
+    needs: checksums
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -256,26 +303,9 @@ jobs:
           pattern: release-*
           merge-multiple: true
           path: assets
-      - name: Verify filenames and combine checksums
-        env:
-          TAG: ${{ inputs.tag }}
-        run: |
-          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
-          version=${TAG#v}
-          cd assets
-          archives=(
-            "hexpm_mcp-$version-aarch64-apple-darwin.tar.gz"
-            "hexpm_mcp-$version-x86_64-apple-darwin.tar.gz"
-            "hexpm_mcp-$version-aarch64-unknown-linux-musl.tar.gz"
-            "hexpm_mcp-$version-x86_64-unknown-linux-musl.tar.gz"
-            "hexpm_mcp-$version-x86_64-pc-windows-msvc.zip"
-          )
-          for archive in "${archives[@]}"; do
-            shasum -a 256 --check "$archive.sha256"
-          done
-          for archive in "${archives[@]}"; do
-            cat "$archive.sha256"
-          done > checksums-sha256.txt
+      - name: Verify the downloaded release assets
+        working-directory: assets
+        run: shasum -a 256 --check checksums-sha256.txt
       - uses: actions/attest-build-provenance@v2
         with:
           subject-path: |
