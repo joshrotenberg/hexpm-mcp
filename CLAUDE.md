@@ -196,9 +196,9 @@ CI/CD pipeline:
 1. Push or PR to main -> CI (`ci.yml`): format check, compile with warnings as
    errors, test, `credo --strict`; dialyzer in a separate job
 2. Push to main -> release-please creates/updates the release PR
-3. Merge release PR -> release-please tags and publishes the GitHub release, and
+3. Merge release PR -> Release Please creates the tag and a draft GitHub release.
    `release-please.yml` runs `publish-hex` (`mix hex.publish`), `binaries`
-   (`release.yml`), and `deploy` (`deploy.yml`)
+   (`release.yml`), and `deploy` (`deploy.yml`).
 4. Deploy verification: MCP protocol check against the deployed URL. A
    2026-07-28 `server/discover` must list `2026-07-28` in `supportedVersions`,
    then a `tools/call` of `search` must return a result. Up to 3 attempts.
@@ -226,7 +226,11 @@ The archive filenames match the installer scripts, which verify the shared
 `checksums-sha256.txt` manifest. The verification jobs check both default and
 explicit stdio, a live Hex lookup, and an installer dry run with and without
 `--binary`. A manual run defaults to Actions artifacts. Release Please passes
-`publish: true` with an existing release tag to attach the verified artifacts.
+`publish: true` with an existing release tag. The publish job uploads five
+archives and the checksum manifest to the draft, then compares the GitHub asset
+states and SHA-256 digests against the verified files. The previous release
+remains latest until that comparison passes. A retry can replace partial draft
+uploads. A completed older draft is published without taking over latest.
 
 The launcher provides `TINFOIL_BIN_PATH` for standalone defaults and for
 `init`. An ordinary Mix release uses the HTTP default for Fly.
