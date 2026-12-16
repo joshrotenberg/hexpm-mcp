@@ -54,7 +54,7 @@ jobs:
   # created with the default GITHUB_TOKEN, and GitHub does not start workflow
   # runs from events that token creates.
   binaries:
-    name: Build and attach release binaries
+    name: Build binaries and publish the GitHub release
     needs: release-please
     if: needs.release-please.outputs.release_created == 'true'
     uses: ./.github/workflows/release.yml

@@ -17,7 +17,7 @@ on:
         description: Tag to build. Leave empty to build the selected ref.
         type: string
       publish:
-        description: Attach the verified assets to an existing GitHub Release.
+        description: Publish an existing draft after uploading and verifying its assets.
         type: boolean
         default: false
 
@@ -291,10 +291,13 @@ jobs:
           if-no-files-found: error
 
   publish:
-    name: Attach verified binaries to the existing release
+    name: Publish the verified GitHub release
     if: inputs.publish && inputs.tag != ''
     needs: checksums
     runs-on: ubuntu-24.04
+    concurrency:
+      group: hexpm-mcp-github-release
+      cancel-in-progress: false
     permissions:
       contents: write
       id-token: write
@@ -313,11 +316,39 @@ jobs:
           subject-path: |
             assets/*.tar.gz
             assets/*.zip
-      - name: Upload release assets and checksum manifest
+      - name: Verify the uploaded draft and publish it
+        shell: bash
+        working-directory: assets
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           TAG: ${{ inputs.tag }}
         run: |
-          gh release view "$TAG" --json tagName --jq '.tagName'
-          gh release upload "$TAG" assets/*.tar.gz assets/*.zip assets/checksums-sha256.txt
+          shopt -s nullglob
+          archives=(*.tar.gz *.zip)
+          if [[ ${#archives[@]} -ne 5 ]]; then
+            echo "Expected exactly five release archives" >&2
+            exit 1
+          fi
+
+          files=("${archives[@]}" checksums-sha256.txt)
+          expected=$(sha256sum "${files[@]}" | awk '{print $2 "\tuploaded\tsha256:" $1}' | LC_ALL=C sort)
+          draft=$(gh release view "$TAG" --json isDraft --jq '.isDraft')
+          if [[ "$draft" == true ]]; then
+            # Replace assets left by a failed upload while the release is still a draft.
+            gh release upload "$TAG" --clobber "${files[@]}"
+          fi
+
+          uploaded=$(gh release view "$TAG" --json assets \
+            --jq '.assets[] | [.name, .state, .digest] | @tsv' | LC_ALL=C sort)
+          diff -u <(printf '%s\n' "$expected") <(printf '%s\n' "$uploaded")
+
+          if [[ "$draft" == true ]]; then
+            # A retried older release can publish without taking over latest.
+            published=$(gh api --paginate "repos/$GH_REPO/releases?per_page=100" \
+              --jq '.[] | select(.draft == false and .prerelease == false) | .tag_name | select(test("^v[0-9]+\\.[0-9]+\\.[0-9]+$"))')
+            newest=$(printf '%s\n%s\n' "$TAG" "$published" | sort -V | tail -n 1)
+            latest=false
+            if [[ "$TAG" == "$newest" ]]; then latest=true; fi
+            gh release edit "$TAG" --verify-tag --draft=false --latest="$latest"
+          fi
