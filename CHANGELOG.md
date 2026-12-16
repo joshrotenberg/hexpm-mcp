@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.12](https://github.com/joshrotenberg/hexpm-mcp/compare/v0.3.11...v0.3.12) (2026-12-16)
+
+
+### Features
+
+* **release:** replace Burrito with Rust Tinfoil ([d0b8d5f](https://github.com/joshrotenberg/hexpm-mcp/commit/d0b8d5f4050852d55c0dde9b0cc64c1d01e1eb12))
+
 ## [0.3.11](https://github.com/joshrotenberg/hexpm-mcp/compare/v0.3.10...v0.3.11) (2026-11-29)
 
 
