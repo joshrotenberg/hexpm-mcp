@@ -2,24 +2,7 @@ name: Release
 
 on:
   push:
-    branches: [spike/prebuilt-tinfoil]
-  workflow_call:
-    inputs:
-      tag:
-        type: string
-        required: true
-      publish:
-        type: boolean
-        default: false
-  workflow_dispatch:
-    inputs:
-      tag:
-        description: Tag to build. Leave empty to build the selected ref.
-        type: string
-      publish:
-        description: Attach the verified assets to an existing GitHub Release.
-        type: boolean
-        default: false
+    branches: [spike/windows-erts-symbols]
 
 permissions:
   actions: read
@@ -37,33 +20,16 @@ jobs:
       fail-fast: false
       matrix: &platforms
         include:
-          - platform: linux-x86_64
-            runner: ubuntu-24.04
-            triple: x86_64-unknown-linux-musl
-            sha256: 9d056448eccf96d408f7e7152ceb64a356f372b92a48e9f8b1c64a10d9464a6c
-          - platform: linux-arm64
-            runner: ubuntu-24.04-arm
-            triple: aarch64-unknown-linux-musl
-            sha256: 76f2ef3cd66f5ef3dbf90c3baac09114a37328ecdacf6632f19823fb815c3991
-          - platform: macos-arm64
-            runner: macos-26
-            verify_runner: macos-15
-            triple: aarch64-apple-darwin
-            sha256: fc438723157c25e315ed11923db84d2d5f59fa6e4875d6dfecf4e7da6d55a671
-          - platform: macos-x86_64
-            runner: macos-26-intel
-            verify_runner: macos-15-intel
-            triple: x86_64-apple-darwin
-            sha256: d2b15e08a601151ecd83f96e1f52ed128869c7e39ab4639ef9a55f0070570bcb
           - platform: windows-x86_64
             runner: windows-2025
+            verify_runner: windows-2025
             triple: x86_64-pc-windows-msvc
             sha256: 6746d11a831e6efad9db1bb1b38c3c208db7737ddbfe3ed626d8095fa77f3630
     steps:
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
-          ref: ${{ inputs.tag || github.sha }}
+          ref: ${{ github.sha }}
       - name: Download the prebuilt Tinfoil pair
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -158,8 +124,21 @@ jobs:
           if ($release.Count -ne 1) { throw "Expected exactly one Mix tarball" }
           $stem = $release[0].Name -replace '\.tar\.gz$', ''
           New-Item -ItemType Directory "$stage/share/doc/hexpm_mcp", rehearsal | Out-Null
-          & ./tinfoil/tinfoil.exe pack $release[0].FullName -o "$stage/hexpm_mcp.exe"
+          $control = Join-Path $env:RUNNER_TEMP original.exe
+          & ./tinfoil/tinfoil.exe pack $release[0].FullName -o $control
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $tree = New-Item -ItemType Directory "$env:RUNNER_TEMP/hexpm_mcp"
+          tar -xzf $release[0].FullName -C $tree.FullName
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $symbols = @(Get-ChildItem "$tree/erts-*/bin/*.pdb" -File)
+          if (!$symbols.Count) { throw "Expected ERTS debug symbols" }
+          $symbols | Move-Item -Destination (New-Item -ItemType Directory "$env:RUNNER_TEMP/symbols")
+          & ./tinfoil/tinfoil.exe pack $tree.FullName -o "$stage/hexpm_mcp.exe"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $before = (Get-Item $control).Length
+          $after = (Get-Item "$stage/hexpm_mcp.exe").Length
+          if ($after -ge $before) { throw "Expected a smaller executable" }
+          "Omitted $($symbols.Count) ERTS PDBs. Executable bytes $before -> $after" | Tee-Object -FilePath $env:GITHUB_STEP_SUMMARY -Append
           Copy-Item LICENSE "$stage/"
           Copy-Item README.md "$stage/share/doc/hexpm_mcp/"
           $name = "$stem-$env:TRIPLE.zip"
@@ -188,7 +167,7 @@ jobs:
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
-          ref: ${{ inputs.tag || github.sha }}
+          ref: ${{ github.sha }}
       - uses: actions/download-artifact@v8
         with:
           name: release-${{ matrix.platform }}
@@ -240,52 +219,3 @@ jobs:
         run: |
           python scripts/verify_release_asset.py assets | Tee-Object -FilePath $env:GITHUB_STEP_SUMMARY -Append
           exit $LASTEXITCODE
-
-  publish:
-    name: Attach verified binaries to the existing release
-    if: inputs.publish && inputs.tag != ''
-    needs: verify
-    runs-on: ubuntu-24.04
-    permissions:
-      contents: write
-      id-token: write
-      attestations: write
-    steps:
-      - uses: actions/download-artifact@v8
-        with:
-          pattern: release-*
-          merge-multiple: true
-          path: assets
-      - name: Verify filenames and combine checksums
-        env:
-          TAG: ${{ inputs.tag }}
-        run: |
-          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
-          version=${TAG#v}
-          cd assets
-          archives=(
-            "hexpm_mcp-$version-aarch64-apple-darwin.tar.gz"
-            "hexpm_mcp-$version-x86_64-apple-darwin.tar.gz"
-            "hexpm_mcp-$version-aarch64-unknown-linux-musl.tar.gz"
-            "hexpm_mcp-$version-x86_64-unknown-linux-musl.tar.gz"
-            "hexpm_mcp-$version-x86_64-pc-windows-msvc.zip"
-          )
-          for archive in "${archives[@]}"; do
-            shasum -a 256 --check "$archive.sha256"
-          done
-          for archive in "${archives[@]}"; do
-            cat "$archive.sha256"
-          done > checksums-sha256.txt
-      - uses: actions/attest-build-provenance@v2
-        with:
-          subject-path: |
-            assets/*.tar.gz
-            assets/*.zip
-      - name: Upload release assets and checksum manifest
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          TAG: ${{ inputs.tag }}
-        run: |
-          gh release view "$TAG" --json tagName --jq '.tagName'
-          gh release upload "$TAG" assets/*.tar.gz assets/*.zip assets/checksums-sha256.txt
