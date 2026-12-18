@@ -4,81 +4,85 @@ on:
   push:
     branches: [main]
   pull_request:
-    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   test:
-    name: Test
-    runs-on: ubuntu-latest
-    env:
-      MIX_ENV: test
-
+    name: Elixir ${{ matrix.elixir }} / OTP ${{ matrix.otp }}
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { elixir: "1.18", otp: "27" }
+          - { elixir: "1.20", otp: "29" }
     steps:
-      - name: Checkout
-        uses: actions/checkout@v5
-
-      - name: Setup Elixir
-        uses: erlef/setup-beam@v1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          elixir-version: "1.19"
-          otp-version: "28"
+          persist-credentials: false
 
-      - name: Cache deps
-        uses: actions/cache@v5
+      - uses: erlef/setup-beam@54075bcc5e249e4758d363f27d099f55d843f124 # v1.24.1
+        with:
+          elixir-version: ${{ matrix.elixir }}
+          otp-version: ${{ matrix.otp }}
+
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             deps
             _build
-          key: ${{ runner.os }}-mix-${{ hashFiles('mix.lock') }}
-          restore-keys: ${{ runner.os }}-mix-
+          key: mix-test-${{ matrix.elixir }}-${{ matrix.otp }}-${{ hashFiles('mix.lock') }}
 
-      - name: Install dependencies
-        run: mix deps.get
+      - run: mix deps.get
+      - run: mix quality
+        env:
+          MIX_ENV: test
 
-      - name: Check formatting
-        run: mix format --check-formatted
-
-      - name: Compile (warnings as errors)
-        run: mix compile --warnings-as-errors
-
-      - name: Run tests
-        run: mix test
-
-      - name: Credo
-        run: mix credo --strict
-
-  dialyzer:
+  types:
     name: Dialyzer
-    runs-on: ubuntu-latest
-
+    runs-on: ubuntu-24.04
     steps:
-      - name: Checkout
-        uses: actions/checkout@v5
-
-      - name: Setup Elixir
-        uses: erlef/setup-beam@v1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          elixir-version: "1.19"
-          otp-version: "28"
+          persist-credentials: false
 
-      - name: Cache deps
-        uses: actions/cache@v5
+      - uses: erlef/setup-beam@54075bcc5e249e4758d363f27d099f55d843f124 # v1.24.1
+        with:
+          elixir-version: "1.20"
+          otp-version: "29"
+
+      # deps and _build, including the PLT at _build/dev/dialyxir_29.plt.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             deps
             _build
-          key: ${{ runner.os }}-mix-${{ hashFiles('mix.lock') }}
-          restore-keys: ${{ runner.os }}-mix-
+          key: mix-types-1.20-29-${{ hashFiles('mix.lock') }}
+          restore-keys: |
+            mix-types-1.20-29-
 
-      - name: Cache PLT
-        uses: actions/cache@v5
+      - run: mix deps.get
+      - run: mix quality.types
+
+  docs:
+    name: Docs and package
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          path: _build/dev/*.plt
-          key: ${{ runner.os }}-plt-${{ hashFiles('mix.lock') }}
-          restore-keys: ${{ runner.os }}-plt-
+          persist-credentials: false
 
-      - name: Install dependencies
-        run: mix deps.get
+      - uses: erlef/setup-beam@54075bcc5e249e4758d363f27d099f55d843f124 # v1.24.1
+        with:
+          elixir-version: "1.20"
+          otp-version: "29"
 
-      - name: Run dialyzer
-        run: mix dialyzer
+      - run: mix deps.get
+      - run: mix docs --warnings-as-errors
+      - run: mix hex.build --unpack --output /tmp/pkg
