@@ -357,6 +357,17 @@ To run from a checkout, e.g. for development:
 }
 ```
 
+### Mix release (stdio)
+
+A Mix release's `bin/hexpm_mcp start` does not forward arguments, so
+`--transport` cannot reach it. Set `HEXPM_MCP_TRANSPORT` instead
+(`stdio` or `http`; `--transport` wins when both are given):
+
+```sh
+MIX_ENV=prod mix release
+HEXPM_MCP_TRANSPORT=stdio _build/prod/rel/hexpm_mcp/bin/hexpm_mcp start
+```
+
 ### iex
 
 The public API is available directly from iex without the MCP server, either

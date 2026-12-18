@@ -494,15 +494,19 @@ defmodule HexpmMcp do
   """
   @spec health_check(String.t()) :: {:ok, map()} | {:error, error()}
   def health_check(name) do
-    tasks = %{
-      package: Task.async(fn -> Client.get_package(name) end),
-      owners: Task.async(fn -> Client.get_owners(name) end)
-    }
+    owners_task = Task.async(fn -> Client.get_owners(name) end)
 
-    with {:ok, pkg} <- Task.await(tasks.package, 30_000) do
-      owners = unwrap_or(Task.await(tasks.owners, 30_000), [])
-      release = fetch_latest_release(pkg)
-      {:ok, build_health_report(pkg, owners, release)}
+    case Client.get_package(name) do
+      {:ok, pkg} ->
+        owners = unwrap_or(Task.await(owners_task, 30_000), [])
+        release = fetch_latest_release(pkg)
+        {:ok, build_health_report(pkg, owners, release)}
+
+      error ->
+        # Nobody awaits the owners lookup now; stop it so it does not outlive
+        # this call while still linked to the caller.
+        Task.shutdown(owners_task, :brutal_kill)
+        error
     end
   end
 

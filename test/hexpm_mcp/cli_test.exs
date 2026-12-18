@@ -74,7 +74,29 @@ defmodule HexpmMcp.CLITest do
     test "defaults to http when not running as a standalone binary" do
       # The test suite is never a standalone binary, so this is the mix/release
       # default. The standalone default is :stdio.
-      assert CLI.config(%{})[:transport] == :http
+      assert CLI.config(%{}, %{})[:transport] == :http
+    end
+
+    test "HEXPM_MCP_TRANSPORT sets the transport when --transport is absent" do
+      assert CLI.config(%{}, %{"HEXPM_MCP_TRANSPORT" => "stdio"})[:transport] == :stdio
+      assert CLI.config(%{}, %{"HEXPM_MCP_TRANSPORT" => "http"})[:transport] == :http
+      assert CLI.config(%{}, %{"HEXPM_MCP_TRANSPORT" => " STDIO "})[:transport] == :stdio
+    end
+
+    test "--transport wins over HEXPM_MCP_TRANSPORT" do
+      env = %{"HEXPM_MCP_TRANSPORT" => "stdio"}
+      assert CLI.config(%{transport: "http"}, env)[:transport] == :http
+    end
+
+    test "an empty or unknown HEXPM_MCP_TRANSPORT falls back to the default" do
+      assert CLI.config(%{}, %{"HEXPM_MCP_TRANSPORT" => ""})[:transport] == :http
+
+      log =
+        ExUnit.CaptureLog.capture_log(fn ->
+          assert CLI.config(%{}, %{"HEXPM_MCP_TRANSPORT" => "sse"})[:transport] == :http
+        end)
+
+      assert log =~ "ignoring HEXPM_MCP_TRANSPORT"
     end
 
     test "passes the port through, leaving nil to app config" do

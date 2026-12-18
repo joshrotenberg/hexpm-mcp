@@ -14,6 +14,8 @@ defmodule HexpmMcp.CLI do
 
   alias HexpmMcp.Standalone
 
+  require Logger
+
   # Kept in lockstep with mix.exs and resolved at compile time, matching
   # HexpmMcp.MCP.Server. There is no Mix at runtime in a release.
   @version Mix.Project.config()[:version]
@@ -28,7 +30,10 @@ defmodule HexpmMcp.CLI do
 
     after_help("""
     The default transport depends on how the server was started: stdio for the
-    standalone binary, http otherwise. Pass --transport to be explicit.
+    standalone binary, http otherwise. Pass --transport to be explicit, or set
+    HEXPM_MCP_TRANSPORT=stdio|http where arguments cannot be passed (a Mix
+    release's `bin/hexpm_mcp start` drops them). --transport wins over the
+    environment variable.
 
     The http transport serves MCP at /mcp, e.g. http://localhost:8765/mcp.
     """)
@@ -71,17 +76,44 @@ defmodule HexpmMcp.CLI do
   @doc """
   Turn parsed arguments into server configuration.
 
-  A `nil` transport resolves to the runtime's default, and a `nil` port defers
-  to app config, which `runtime.exs` populates from `HEXPM_MCP_PORT` in prod.
+  A `nil` transport falls back to `HEXPM_MCP_TRANSPORT` (`stdio` or `http`),
+  then to the runtime's default. A `nil` port defers to app config, which
+  `runtime.exs` populates from `HEXPM_MCP_PORT` in prod.
+
+  `env` defaults to the process environment; tests pass a map.
+
+  The environment variable exists because a Mix release's `bin/hexpm_mcp
+  start` runs `elixir --no-halt` without forwarding any arguments, so
+  `--transport` cannot reach a plain release.
   """
-  @spec config(map()) :: keyword()
-  def config(args) do
-    [transport: transport(args[:transport]), port: args[:port]]
+  @spec config(map(), %{optional(String.t()) => String.t()}) :: keyword()
+  def config(args, env \\ System.get_env()) do
+    [transport: transport(args[:transport], env), port: args[:port]]
   end
 
-  defp transport(nil), do: default_transport()
-  defp transport("stdio"), do: :stdio
-  defp transport("http"), do: :http
+  defp transport("stdio", _env), do: :stdio
+  defp transport("http", _env), do: :http
+  defp transport(nil, env), do: env_transport(env["HEXPM_MCP_TRANSPORT"])
+
+  defp env_transport(nil), do: default_transport()
+
+  defp env_transport(value) do
+    case value |> String.trim() |> String.downcase() do
+      "stdio" ->
+        :stdio
+
+      "http" ->
+        :http
+
+      "" ->
+        default_transport()
+
+      other ->
+        Logger.warning("ignoring HEXPM_MCP_TRANSPORT=#{inspect(other)}: expected stdio or http")
+
+        default_transport()
+    end
+  end
 
   # A downloaded binary is a local MCP server, so stdio is the useful default
   # there. Everything else keeps the http default the Fly deployment relies on.
