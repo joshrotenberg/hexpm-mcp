@@ -87,7 +87,7 @@ To choose a different directory or pin a version, pass the flags through `sh`:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/joshrotenberg/hexpm-mcp/main/scripts/install.sh | sh -s -- --install-dir /usr/local/bin
-curl -fsSL https://raw.githubusercontent.com/joshrotenberg/hexpm-mcp/main/scripts/install.sh | sh -s -- --version v0.3.13 # x-release-please-version
+curl -fsSL https://raw.githubusercontent.com/joshrotenberg/hexpm-mcp/main/scripts/install.sh | sh -s -- --version v0.3.14 # x-release-please-version
 ```
 
 Windows uses the PowerShell equivalent:
