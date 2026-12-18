@@ -1,21 +1,24 @@
 defmodule HexpmMcp.MixProject do
   use Mix.Project
 
+  @version "0.3.13"
   @source_url "https://github.com/joshrotenberg/hexpm-mcp"
 
   def project do
     [
       app: :hexpm_mcp,
-      version: "0.3.13",
+      version: @version,
       elixir: "~> 1.18",
       start_permanent: Mix.env() == :prod,
       deps: deps(),
+      aliases: aliases(),
       elixirc_paths: elixirc_paths(Mix.env()),
       releases: releases(),
       description: description(),
       package: package(),
       source_url: @source_url,
       docs: docs(),
+      dialyzer: [plt_file: {:no_warn, "_build/dev/dialyxir_#{System.otp_release()}.plt"}],
       test_coverage: [tool: ExCoveralls]
     ]
   end
@@ -49,7 +52,11 @@ defmodule HexpmMcp.MixProject do
   defp package do
     [
       licenses: ["MIT"],
-      links: %{"GitHub" => @source_url},
+      links: %{
+        "GitHub" => @source_url,
+        "Changelog" => "#{@source_url}/blob/main/CHANGELOG.md",
+        "Docs" => "https://hexdocs.pm/hexpm_mcp"
+      },
       maintainers: ["Josh Rotenberg"],
       # priv holds the plugin HexpmMcp.Init embeds at compile time; without it
       # the package does not compile as a dependency.
@@ -60,8 +67,9 @@ defmodule HexpmMcp.MixProject do
   defp docs do
     [
       main: "readme",
-      extras: ["README.md", "CHANGELOG.md"],
-      source_url: @source_url
+      source_ref: "v#{@version}",
+      source_url: @source_url,
+      extras: ["README.md", "CHANGELOG.md"]
     ]
   end
 
@@ -83,6 +91,21 @@ defmodule HexpmMcp.MixProject do
       {:credo, "~> 1.7", only: [:dev, :test], runtime: false},
       {:dialyxir, "~> 1.4", only: [:dev, :test], runtime: false},
       {:ex_doc, "~> 0.40", only: :dev, runtime: false}
+    ]
+  end
+
+  # `mix quality` is the gate: CI runs it, and so should you before a push.
+  defp aliases do
+    [
+      quality: [
+        "hex.audit",
+        "deps.unlock --check-unused",
+        "format --check-formatted",
+        "compile --warnings-as-errors",
+        "credo --strict",
+        "test --warnings-as-errors"
+      ],
+      "quality.types": ["dialyzer"]
     ]
   end
 

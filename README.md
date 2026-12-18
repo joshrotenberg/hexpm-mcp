@@ -87,7 +87,7 @@ To choose a different directory or pin a version, pass the flags through `sh`:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/joshrotenberg/hexpm-mcp/main/scripts/install.sh | sh -s -- --install-dir /usr/local/bin
-curl -fsSL https://raw.githubusercontent.com/joshrotenberg/hexpm-mcp/main/scripts/install.sh | sh -s -- --version v0.3.6
+curl -fsSL https://raw.githubusercontent.com/joshrotenberg/hexpm-mcp/main/scripts/install.sh | sh -s -- --version v0.3.13 # x-release-please-version
 ```
 
 Windows uses the PowerShell equivalent:
@@ -514,6 +514,18 @@ mix run -- init --dry-run --binary /path/to/hexpm_mcp
 
 The plugin sources are in `priv/plugin/hexpm`. `test/hexpm_mcp/plugin_test.exs`
 checks that every tool the skill names is served.
+
+## Development
+
+```sh
+mix deps.get
+mix quality          # audit, format, compile -Werror, credo --strict, tests
+mix quality.types    # Dialyzer
+mix docs --warnings-as-errors
+```
+
+CI runs the same commands. Agents and contributors: see
+[AGENTS.md](https://github.com/joshrotenberg/hexpm-mcp/blob/main/AGENTS.md).
 
 ## License
 

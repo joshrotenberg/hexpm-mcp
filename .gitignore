@@ -22,3 +22,7 @@ books.json
 # Burrito / tinfoil build output
 /burrito_out/
 /_tinfoil/
+
+# Claude Code local state
+.claude/settings.local.json
+.claude/worktrees/
