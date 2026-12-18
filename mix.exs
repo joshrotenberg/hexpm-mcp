@@ -33,6 +33,7 @@ defmodule HexpmMcp.MixProject do
   def cli do
     [
       preferred_envs: [
+        quality: :test,
         coveralls: :test,
         "coveralls.detail": :test,
         "coveralls.html": :test,
