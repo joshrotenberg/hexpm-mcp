@@ -83,7 +83,7 @@ defmodule HexpmMcp.MixProject do
       snodo_dep(:snodo, "."),
       snodo_dep(:snodo_jsv, "integrations/schema_jsv", optional: true),
       # 0.2.1 for Cheer.parse/3 and Cheer.argv/0; 0.2.0 has neither.
-      dep(:cheer, "~> 0.2.1", "CHEER_PATH"),
+      dep(:cheer, "~> 0.3.0", "CHEER_PATH"),
       {:req, "~> 0.6"},
       {:floki, "~> 0.37"},
       {:jason, "~> 1.4"},
