@@ -2,7 +2,7 @@ defmodule HexpmMcp.CLI.Init do
   @moduledoc """
   The `init` subcommand: install the bundled plugin into Claude Code and Codex.
 
-  Parse-only like the root command. `HexpmMcp.Application` hands the parsed
+  Parse-only like the root command. The application callback hands the parsed
   arguments to `HexpmMcp.Init.run/1` and halts with its exit code before any
   server starts.
   """
