@@ -26,7 +26,8 @@ lib/
     cache.ex               -- ETS-based response cache with TTL + sweeper
     types.ex               -- Response structs (Package, Release, Owner)
     formatter.ex           -- Markdown formatting (one function per API call)
-    cli.ex                 -- Cheer command tree; argv -> server config or init
+    cli.ex                 -- Cheer command tree; argv -> server config or init;
+                              HEXPM_MCP_TRANSPORT when --transport is absent
     cli/init.ex            -- the init subcommand's options
     init.ex                -- hexpm_mcp init: writes the local marketplace and
                               registers it through the claude and codex CLIs
