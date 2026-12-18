@@ -33,7 +33,7 @@ jobs:
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 45
     env:
-      TINFOIL_TAG: v0.1.0-rc.1
+      TINFOIL_TAG: packer-v0.1.0
     strategy:
       fail-fast: false
       matrix: &platforms
@@ -41,25 +41,25 @@ jobs:
           - platform: linux-x86_64
             runner: ubuntu-24.04
             triple: x86_64-unknown-linux-musl
-            tinfoil_sha256: '83baf2df4a918264ad1bd1d9b6b75a0c02586f17180dfad7b515233b10b39896'
+            tinfoil_sha256: '7713ad33f162ab22e8e7af7ff2ffc76ee794b3e5edb779d21ff54c156c0af1eb'
           - platform: linux-arm64
             runner: ubuntu-24.04-arm
             triple: aarch64-unknown-linux-musl
-            tinfoil_sha256: '04ad15438656a9b546bebabc365fab161c3ba3ca1639039e7977f1b9d4a72a5f'
+            tinfoil_sha256: '98a9eb97f8c67e19e2e50dd0f73e333a7460f28c9b16c988517980067e0ba310'
           - platform: macos-arm64
             runner: macos-26
             verify_runner: macos-15
             triple: aarch64-apple-darwin
-            tinfoil_sha256: 'a7cdb1004558d2dc83ca224b755a80b06a2f59a7600ba2c01b1257324b454eea'
+            tinfoil_sha256: 'ca7ab5df200743d0124bf0589cb7bddd8bc2284dd7954ec0ce4a6eeef09cdc6a'
           - platform: macos-x86_64
             runner: macos-26-intel
             verify_runner: macos-15-intel
             triple: x86_64-apple-darwin
-            tinfoil_sha256: '4fcf70bb5a9d231b3e1ae21a0a36085f511a82fdec9d536a36a308eb2bd5074d'
+            tinfoil_sha256: 'ea4a337ab3a1869b9d5e1216ebfd2cb2a7d231ec9badec9a7ac0cda4824bd6b7'
           - platform: windows-x86_64
             runner: windows-2025
             triple: x86_64-pc-windows-msvc
-            tinfoil_sha256: '65b73c5934b4eb0e6c150887edb73a74779b856a434175c27bb0cf02ea921507'
+            tinfoil_sha256: '52d080f869d59b91dac92bde3883d6425b41d31f5960c2fa9f85004761d53172'
     steps:
       - uses: actions/checkout@v5
         with:
@@ -71,11 +71,11 @@ jobs:
           TRIPLE: ${{ matrix.triple }}
           SHA256: ${{ matrix.tinfoil_sha256 }}
         run: |
-          archive="tinfoil-${TINFOIL_TAG#v}-$TRIPLE.tar.gz"
+          archive="tinfoil-${TINFOIL_TAG#packer-v}-$TRIPLE.tar.gz"
           mkdir "$RUNNER_TEMP/tinfoil"
           cd "$RUNNER_TEMP/tinfoil"
           curl --fail --silent --show-error --location --retry 3 --output "$archive" \
-            "https://github.com/joshrotenberg/tinfoil-spike/releases/download/$TINFOIL_TAG/$archive"
+            "https://github.com/joshrotenberg/tinfoil/releases/download/$TINFOIL_TAG/$archive"
           if [[ "$RUNNER_OS" == macOS ]]; then
             printf '%s  %s\n' "$SHA256" "$archive" | shasum -a 256 --check
           else
