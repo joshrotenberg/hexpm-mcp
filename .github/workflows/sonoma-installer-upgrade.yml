@@ -1,0 +1,21 @@
+name: macOS 14 installer upgrade
+
+on:
+  push:
+    branches: [spike/sonoma-installer-upgrade]
+
+permissions:
+  contents: read
+
+jobs:
+  upgrade:
+    name: Upgrade v0.3.13 to v0.3.14
+    runs-on: hexpm-sonoma-lmezv2
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Run the real installer and verify MCP
+        shell: bash
+        run: bash scripts/verify_sonoma_upgrade.sh
