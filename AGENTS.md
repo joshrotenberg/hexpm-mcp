@@ -267,6 +267,15 @@ states and SHA-256 digests against the verified files. The previous release
 remains latest until that comparison passes. A retry can replace partial draft
 uploads. A completed older draft is published without taking over latest.
 
+Run the macOS 14 installer check from an Apple Silicon Mac with Tart and
+`gh` authenticated as a repository admin. After the workflow is on main,
+run `bash scripts/run_sonoma_upgrade_ci.sh v0.3.13` to upgrade from that
+release to GitHub's current latest. Pass a second tag to test a specific
+published destination. The command starts a disposable Sonoma VM, sends
+one job to it in GitHub Actions, and removes the runner and VM afterward.
+Keep the cached Sonoma image to avoid downloading it again. By default it
+is stored in `~/Library/Caches/hexpm-mcp/sonoma-tart`.
+
 The launcher provides `TINFOIL_BIN_PATH` for standalone defaults and for
 `init`. An ordinary Mix release uses the HTTP default for Fly.
 

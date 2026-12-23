@@ -1,0 +1,36 @@
+name: macOS 14 installer upgrade
+run-name: Sonoma upgrade from ${{ inputs.from_tag }} to ${{ inputs.to_tag || 'latest' }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      session:
+        description: ID of the one-use runner started by scripts/run_sonoma_upgrade_ci.sh
+        type: string
+        required: true
+      from_tag:
+        description: Published release to install before the upgrade
+        type: string
+        required: true
+      to_tag:
+        description: Published release to upgrade to. Leave empty to exercise latest.
+        type: string
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  upgrade:
+    runs-on: ${{ format('hexpm-sonoma-{0}', inputs.session) }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Run the real installer and verify MCP
+        shell: bash
+        env:
+          SONOMA_FROM_TAG: ${{ inputs.from_tag }}
+          SONOMA_TO_TAG: ${{ inputs.to_tag }}
+        run: bash scripts/verify_sonoma_upgrade.sh "$SONOMA_FROM_TAG" "$SONOMA_TO_TAG"
