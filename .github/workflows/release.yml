@@ -293,6 +293,101 @@ jobs:
           retention-days: 3
           if-no-files-found: error
 
+  rehearse-publisher:
+    name: Verify all assets on a GitHub draft
+    if: >-
+      github.repository == 'joshrotenberg/hexpm-mcp' &&
+      github.event_name == 'workflow_dispatch' &&
+      github.ref_name == 'spike/verified-publisher-rehearsal' &&
+      !inputs.publish && inputs.tag == ''
+    needs: checksums
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    concurrency:
+      group: hexpm-mcp-github-release
+      cancel-in-progress: false
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: joshrotenberg/tinfoil
+          ref: 9978dc82a68a55850ed5d92e8dd2658f93e25b58
+          path: publisher
+          persist-credentials: false
+      - uses: erlef/setup-beam@54075bcc5e249e4758d363f27d099f55d843f124 # v1.24.1
+        with:
+          elixir-version: '1.20'
+          otp-version: '29'
+      - run: mix deps.get --only prod --check-locked
+        working-directory: publisher
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: release-*
+          merge-multiple: true
+          path: assets
+      - name: Stage and verify a rehearsal-only draft
+        id: draft
+        working-directory: publisher
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          test "$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)" = v0.3.13
+          export REHEARSAL_TAG="tinfoil-rehearsal-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          LC_ALL=C sort -k2 ../assets/checksums-sha256.txt > "$RUNNER_TEMP/rehearsal-checksums.txt"
+          mix run --no-start -e '
+            {:ok, config} = Tinfoil.Config.load(
+              app: :hexpm_mcp,
+              version: "0.3.13",
+              tinfoil: [
+                targets: [:darwin_arm64, :darwin_x86_64, :linux_arm64, :linux_x86_64, :windows_x86_64],
+                github: [repo: System.fetch_env!("GITHUB_REPOSITORY")]
+              ]
+            )
+
+            tag = System.fetch_env!("REHEARSAL_TAG")
+            case Tinfoil.Publish.publish(config, input_dir: "../assets", tag: tag, draft: true) do
+              {:ok, %{release_id: id, uploaded: assets}} when length(assets) == 6 ->
+                File.write!(System.fetch_env!("GITHUB_OUTPUT"), "id=#{id}\ntag=#{tag}\n", [:append])
+                IO.puts("Tinfoil verified #{length(assets)} uploaded assets on draft #{id}")
+
+              result ->
+                Mix.raise("Expected a verified six-asset draft, got #{inspect(result)}")
+            end'
+      - name: Confirm the draft and compare all six GitHub asset digests
+        working-directory: assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DRAFT_ID: ${{ steps.draft.outputs.id }}
+          DRAFT_TAG: ${{ steps.draft.outputs.tag }}
+        shell: bash
+        run: |
+          cmp "$RUNNER_TEMP/rehearsal-checksums.txt" checksums-sha256.txt
+          sha256sum --check checksums-sha256.txt
+          release="repos/$GITHUB_REPOSITORY/releases/$DRAFT_ID"
+          gh api "$release" | jq -e '.draft and (.tag_name == env.DRAFT_TAG)'
+          expected=$(sha256sum ./*.tar.gz ./*.zip checksums-sha256.txt |
+            awk '{sub(/^\.\//, "", $2); print $2 "\tuploaded\tsha256:" $1}' | LC_ALL=C sort)
+          observed=$(gh api --paginate "$release/assets" \
+            --jq '.[] | [.name, .state, .digest] | @tsv' | LC_ALL=C sort)
+          test "$(printf '%s\n' "$expected" | wc -l)" -eq 6
+          diff -u <(printf '%s\n' "$expected") <(printf '%s\n' "$observed")
+          {
+            echo "Verified rehearsal draft $DRAFT_TAG (release ID $DRAFT_ID)."
+            echo
+            printf '%s\n' "$observed" | sed 's/^/    /'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Confirm v0.3.13 is still latest
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          latest=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
+          test "$latest" = v0.3.13
+          printf '\nGitHub latest is still %s.\n' "$latest" >> "$GITHUB_STEP_SUMMARY"
+
   publish:
     name: Publish the verified GitHub release
     if: inputs.publish && inputs.tag != ''
