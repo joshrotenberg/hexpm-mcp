@@ -251,6 +251,8 @@ jobs:
     name: Verify the five release checksums
     needs: verify
     runs-on: ubuntu-24.04
+    outputs:
+      tag: ${{ steps.checksums.outputs.tag }}
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -258,6 +260,8 @@ jobs:
           merge-multiple: true
           path: assets
       - name: Verify filenames and combine checksums
+        id: checksums
+        shell: bash
         env:
           TAG: ${{ inputs.tag }}
         run: |
@@ -284,8 +288,9 @@ jobs:
           fi
           for archive in "${archives[@]}"; do
             cat "$archive.sha256"
-          done > checksums-sha256.txt
+          done | LC_ALL=C sort -k2 > checksums-sha256.txt
           shasum -a 256 --check checksums-sha256.txt
+          printf 'tag=v%s\n' "$version" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-checksums
@@ -294,8 +299,10 @@ jobs:
           if-no-files-found: error
 
   publish:
-    name: Publish the verified GitHub release
-    if: inputs.publish && inputs.tag != ''
+    name: ${{ inputs.publish && 'Publish the verified GitHub release' || 'Preview release publication' }}
+    if: >-
+      (inputs.publish && inputs.tag != '') ||
+      (github.event_name == 'workflow_dispatch' && !inputs.publish)
     needs: checksums
     runs-on: ubuntu-24.04
     concurrency:
@@ -313,45 +320,63 @@ jobs:
           path: assets
       - name: Verify the downloaded release assets
         working-directory: assets
-        run: shasum -a 256 --check checksums-sha256.txt
-      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        run: |
+          test "$(wc -l < checksums-sha256.txt)" -eq 5
+          shasum -a 256 --check checksums-sha256.txt
+      - if: inputs.publish
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: |
             assets/*.tar.gz
             assets/*.zip
-      - name: Verify the uploaded draft and publish it
-        shell: bash
-        working-directory: assets
+      - name: Checkout the verified Tinfoil publisher
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: joshrotenberg/tinfoil
+          ref: d49880c4acca341e81cf098fb10c360a1ec6f242 # tinfoil#137
+          path: publisher
+          persist-credentials: false
+      - uses: erlef/setup-beam@54075bcc5e249e4758d363f27d099f55d843f124 # v1.24.1
+        with:
+          elixir-version: "1.20"
+          otp-version: "29"
+      - name: Install Tinfoil publisher dependencies
+        working-directory: publisher
+        run: mix deps.get --only prod --check-locked
+      - name: Run the verified Tinfoil publisher
+        working-directory: publisher
         env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          TAG: ${{ inputs.tag }}
+          GITHUB_TOKEN: ${{ inputs.publish && github.token || '' }}
+          PUBLISH_RELEASE: ${{ inputs.publish }}
+          TAG: ${{ needs.checksums.outputs.tag }}
         run: |
-          shopt -s nullglob
-          archives=(*.tar.gz *.zip)
-          if [[ ${#archives[@]} -ne 5 ]]; then
-            echo "Expected exactly five release archives" >&2
-            exit 1
-          fi
+          mix run --no-start -e '
+            tag = System.fetch_env!("TAG")
+            "v" <> version = tag
+            {:ok, config} = Tinfoil.Config.load(
+              app: :hexpm_mcp,
+              version: version,
+              tinfoil: [
+                targets: [:darwin_arm64, :darwin_x86_64, :linux_arm64, :linux_x86_64, :windows_x86_64],
+                github: [repo: System.fetch_env!("GITHUB_REPOSITORY")]
+              ]
+            )
 
-          files=("${archives[@]}" checksums-sha256.txt)
-          expected=$(sha256sum "${files[@]}" | awk '{print $2 "\tuploaded\tsha256:" $1}' | LC_ALL=C sort)
-          draft=$(gh release view "$TAG" --json isDraft --jq '.isDraft')
-          if [[ "$draft" == true ]]; then
-            # Replace assets left by a failed upload while the release is still a draft.
-            gh release upload "$TAG" --clobber "${files[@]}"
-          fi
+            opts = [
+              input_dir: "../assets",
+              tag: tag,
+              attach: true,
+              promote: true,
+              dry_run: System.fetch_env!("PUBLISH_RELEASE") != "true"
+            ]
 
-          uploaded=$(gh release view "$TAG" --json assets \
-            --jq '.assets[] | [.name, .state, .digest] | @tsv' | LC_ALL=C sort)
-          diff -u <(printf '%s\n' "$expected") <(printf '%s\n' "$uploaded")
+            case Tinfoil.Publish.publish(config, opts) do
+              {:ok, %{dry_run: true, assets: assets}} when length(assets) == 6 ->
+                IO.puts("Verified the five release archives and checksum manifest for #{tag} in preview")
 
-          if [[ "$draft" == true ]]; then
-            # A retried older release can publish without taking over latest.
-            published=$(gh api --paginate "repos/$GH_REPO/releases?per_page=100" \
-              --jq '.[] | select(.draft == false and .prerelease == false) | .tag_name | select(test("^v[0-9]+\\.[0-9]+\\.[0-9]+$"))')
-            newest=$(printf '%s\n%s\n' "$TAG" "$published" | sort -V | tail -n 1)
-            latest=false
-            if [[ "$TAG" == "$newest" ]]; then latest=true; fi
-            gh release edit "$TAG" --verify-tag --draft=false --latest="$latest"
-          fi
+              {:ok, %{html_url: url, uploaded: assets}} when length(assets) == 6 ->
+                IO.puts("Verified the five release archives and checksum manifest at #{url}")
+
+              result ->
+                Mix.raise("Expected six verified release assets, got #{inspect(result)}")
+            end'
