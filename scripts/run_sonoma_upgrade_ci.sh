@@ -87,7 +87,12 @@ tart clone "$image" "$runner_name"
 vm_created=true
 tart run --no-graphics "$runner_name" > "$logs/vm.log" 2>&1 &
 vm_pid=$!
-tart ip --wait 120 "$runner_name" >/dev/null
+deadline=$((SECONDS + 120))
+until tart exec "$runner_name" /bin/sh -c ':' >/dev/null 2>&1; do
+  kill -0 "$vm_pid" 2>/dev/null || fail "The Sonoma VM stopped before booting."
+  (( SECONDS < deadline )) || fail "Timed out waiting for the Sonoma guest agent."
+  sleep 2
+done
 
 # Keep the repository's GitHub CLI credentials on the host.
 tart exec -i "$runner_name" /bin/sh -c 'umask 077; cat > /private/tmp/hexpm-setup-runner.sh' <<'GUEST'
