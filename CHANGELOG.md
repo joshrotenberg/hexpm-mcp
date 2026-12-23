@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.3.14](https://github.com/joshrotenberg/hexpm-mcp/compare/v0.3.13...v0.3.14) (2026-12-23)
+
+
+### Bug Fixes
+
+* health_check flake and stdio transport for Mix releases ([#114](https://github.com/joshrotenberg/hexpm-mcp/issues/114)) ([eba96b8](https://github.com/joshrotenberg/hexpm-mcp/commit/eba96b8a36d6f863cd2dd84fa01895a9f5a9f611))
+* **release:** use the verified Tinfoil publisher ([a1424ff](https://github.com/joshrotenberg/hexpm-mcp/commit/a1424ffff28f9ac2143a09bc54f0b84c16dc52e1))
+
 ## [0.3.13](https://github.com/joshrotenberg/hexpm-mcp/compare/v0.3.12...v0.3.13) (2026-12-16)
 
 
