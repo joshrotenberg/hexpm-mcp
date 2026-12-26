@@ -14,6 +14,7 @@ defmodule HexpmMcp.MixProject do
       aliases: aliases(),
       elixirc_paths: elixirc_paths(Mix.env()),
       releases: releases(),
+      tinfoil: tinfoil(),
       description: description(),
       package: package(),
       source_url: @source_url,
@@ -87,6 +88,10 @@ defmodule HexpmMcp.MixProject do
       {:req, "~> 0.6"},
       {:floki, "~> 0.37"},
       {:jason, "~> 1.4"},
+      {:tinfoil,
+       github: "joshrotenberg/tinfoil",
+       ref: "cbbebd8628756aa5b9fd3c09312a2cdeb0118828",
+       runtime: false},
       {:bypass, "~> 2.1", only: :test},
       {:excoveralls, "~> 0.18", only: :test},
       {:credo, "~> 1.7", only: [:dev, :test], runtime: false},
@@ -137,5 +142,42 @@ defmodule HexpmMcp.MixProject do
       if System.get_env("TINFOIL_RELEASE_TAR") == "1", do: [:assemble, :tar], else: [:assemble]
 
     [hexpm_mcp: [applications: [runtime_tools: :permanent], steps: steps]]
+  end
+
+  defp tinfoil do
+    docs = "share/doc/hexpm_mcp"
+    extras = ["LICENSE", %{source: "README.md", dest: "#{docs}/README.md"}]
+
+    extras =
+      case System.get_env("TINFOIL_MACOS_PREFIX") do
+        nil ->
+          extras
+
+        prefix ->
+          extras ++
+            [
+              %{
+                source: Path.join(prefix, "openssl-LICENSE.txt"),
+                dest: "#{docs}/OpenSSL-LICENSE.txt"
+              }
+            ]
+      end
+
+    [
+      targets: [:linux_x86_64, :linux_arm64, :darwin_arm64, :darwin_x86_64, :windows_x86_64],
+      min_macos: "14.0",
+      trigger: :workflow_call,
+      github: [repo: "joshrotenberg/hexpm-mcp"],
+      extra_artifacts: extras,
+      ci: [
+        elixir_version: "1.19",
+        otp_version: "28.5.0.6",
+        alpine_image: "elixir:1.19.7-otp-28-alpine",
+        macos_source: [script: "scripts/build_macos_toolchain.sh", prefix: "hexpm-beam"],
+        runners: %{darwin_arm64: "macos-26", darwin_x86_64: "macos-26-intel"},
+        verify_runners: %{"macos-26" => "macos-15", "macos-26-intel" => "macos-15-intel"},
+        verify: "scripts/verify_tinfoil_release.sh"
+      ]
+    ]
   end
 end

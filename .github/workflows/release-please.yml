@@ -70,7 +70,7 @@ jobs:
     uses: ./.github/workflows/release.yml # zizmor: ignore[self-repository]
     with:
       tag: ${{ needs.release-please.outputs.tag_name }}
-      publish: true
+      publish_draft: true
 
   deploy:
     name: Deploy to Fly.io
